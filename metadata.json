@@ -1,0 +1,5 @@
+{
+  "name": "MediSense",
+  "description": "AI Disease Prediction & Health Assistant powered by Gemini",
+  "requestFramePermissions": []
+}

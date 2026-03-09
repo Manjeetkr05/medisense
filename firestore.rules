@@ -1,0 +1,207 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: doctors
+// Document ID: {doctorId} (matches Firebase Auth UID)
+// Fields:
+//   - uid: string (required)
+//   - name: string (required)
+//   - email: string (required)
+//   - specialty: string (optional)
+//   - role: string (required, 'admin' or 'doctor')
+//
+// Collection: patients
+// Document ID: {patientId}
+// Fields:
+//   - id: string (required)
+//   - doctorId: string (required)
+//   - name: string (required)
+//   - age: number (required)
+//   - gender: string (required)
+//   - mrn: string (required)
+//   - chiefComplaints: string (optional)
+//   - medicalHistory: string (optional)
+//   - allergies: string (optional)
+//
+// Collection: symptomChecks
+// Document ID: {checkId}
+// Fields:
+//   - id: string (required)
+//   - patientId: string (required)
+//   - doctorId: string (required)
+//   - date: string (required)
+//   - symptoms: string (required)
+//   - predictions: list (required)
+//
+// Collection: reports
+// Document ID: {reportId}
+// Fields:
+//   - id: string (required)
+//   - patientId: string (required)
+//   - doctorId: string (required)
+//   - date: string (required)
+//   - content: string (required)
+//   - diagnosis: string (required)
+//
+// Collection: prescriptions
+// Document ID: {prescriptionId}
+// Fields:
+//   - id: string (required)
+//   - patientId: string (required)
+//   - doctorId: string (required)
+//   - date: string (required)
+//   - medications: list (required)
+//   - instructions: string (required)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/doctors/$(request.auth.uid)).data.role == 'admin' ||
+          request.auth.token.email == "gurjotgagan@gmail.com"); // Default admin
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.doctorId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidDoctor(data) {
+      return hasOnlyAllowedFields(['uid', 'id', 'name', 'email', 'specialty', 'role', 'status']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             (!('id' in data) || (data.id is string && data.id == data.uid)) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.email is string && isValidEmail(data.email) &&
+             (!('specialty' in data) || (data.specialty is string && data.specialty.size() < 100)) &&
+             data.role in ['admin', 'doctor'] &&
+             data.status in ['pending', 'approved'];
+    }
+
+    function isValidPatient(data) {
+      return hasOnlyAllowedFields(['id', 'doctorId', 'name', 'age', 'gender', 'mrn', 'chiefComplaints', 'medicalHistory', 'allergies']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.doctorId is string && data.doctorId == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.age is number && data.age >= 0 && data.age <= 150 &&
+             data.gender is string && data.gender.size() < 20 &&
+             data.mrn is string && data.mrn.size() < 50 &&
+             (!('chiefComplaints' in data) || (data.chiefComplaints is string && data.chiefComplaints.size() < 5000)) &&
+             (!('medicalHistory' in data) || (data.medicalHistory is string && data.medicalHistory.size() < 5000)) &&
+             (!('allergies' in data) || (data.allergies is string && data.allergies.size() < 1000));
+    }
+
+    function isValidSymptomCheck(data) {
+      return hasOnlyAllowedFields(['id', 'patientId', 'doctorId', 'date', 'symptoms', 'predictions']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.patientId is string && data.patientId.size() > 0 &&
+             data.doctorId is string && data.doctorId == request.auth.uid &&
+             isValidDateString(data.date) &&
+             data.symptoms is string && data.symptoms.size() < 5000 &&
+             data.predictions is list && data.predictions.size() < 20;
+    }
+
+    function isValidReport(data) {
+      return hasOnlyAllowedFields(['id', 'patientId', 'doctorId', 'date', 'content', 'diagnosis']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.patientId is string && data.patientId.size() > 0 &&
+             data.doctorId is string && data.doctorId == request.auth.uid &&
+             isValidDateString(data.date) &&
+             data.content is string && data.content.size() < 10000 &&
+             data.diagnosis is string && data.diagnosis.size() < 1000;
+    }
+
+    function isValidPrescription(data) {
+      return hasOnlyAllowedFields(['id', 'patientId', 'doctorId', 'date', 'medications', 'instructions', 'diagnosis']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.patientId is string && data.patientId.size() > 0 &&
+             data.doctorId is string && data.doctorId == request.auth.uid &&
+             isValidDateString(data.date) &&
+             data.medications is list && data.medications.size() < 50 &&
+             data.instructions is string && data.instructions.size() < 5000 &&
+             (!('diagnosis' in data) || (data.diagnosis is string && data.diagnosis.size() < 1000));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /doctors/{doctorId} {
+      allow read: if isOwner(doctorId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(doctorId) && isValidDoctor(request.resource.data) && (request.resource.data.role == 'doctor' || isAdmin());
+      allow update: if isAuthenticated() && isValidDoctor(request.resource.data) && uidNotModified() && ((isOwner(doctorId) && request.resource.data.role == resource.data.role) || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /patients/{patientId} {
+      allow read: if isAuthenticated() && resource.data.doctorId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidPatient(request.resource.data);
+      allow update: if isAuthenticated() && isDocOwner() && isValidPatient(request.resource.data) && request.resource.data.doctorId == resource.data.doctorId;
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    match /symptomChecks/{checkId} {
+      allow read: if isAuthenticated() && resource.data.doctorId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidSymptomCheck(request.resource.data);
+      allow update: if isAuthenticated() && isDocOwner() && isValidSymptomCheck(request.resource.data) && request.resource.data.doctorId == resource.data.doctorId;
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    match /reports/{reportId} {
+      allow read: if isAuthenticated() && resource.data.doctorId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidReport(request.resource.data);
+      allow update: if isAuthenticated() && isDocOwner() && isValidReport(request.resource.data) && request.resource.data.doctorId == resource.data.doctorId;
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    match /prescriptions/{prescriptionId} {
+      allow read: if isAuthenticated() && resource.data.doctorId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidPrescription(request.resource.data);
+      allow update: if isAuthenticated() && isDocOwner() && isValidPrescription(request.resource.data) && request.resource.data.doctorId == resource.data.doctorId;
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+  }
+}
