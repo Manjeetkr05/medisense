@@ -19,14 +19,17 @@ import {
   ArrowLeft,
   Loader2,
   Stethoscope,
-  Pill
+  Pill,
+  UploadCloud,
+  AlertTriangle,
+  CheckCircle2
 } from "lucide-react";
-import { generateReport, generatePrescription } from "../lib/gemini";
+import { generateReport, generatePrescription, analyzeMedicalReport } from "../lib/gemini";
 
 export default function PatientProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { doctor, patients, updatePatient, addReport, reports, symptomHistory, prescriptions, addPrescription } = useStore();
+  const { doctor, patients, updatePatient, addReport, reports, symptomHistory, prescriptions, addPrescription, analyzedReports, addAnalyzedReport } = useStore();
   
   const patient = patients.find((p) => p.id === id);
   
@@ -43,6 +46,10 @@ export default function PatientProfile() {
   const [pendingReport, setPendingReport] = useState<{ content: string, diagnosis: string } | null>(null);
   const [pendingPrescription, setPendingPrescription] = useState<{ medications: string[], instructions: string, diagnosis: string } | null>(null);
   
+  const [isAnalyzingFile, setIsAnalyzingFile] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"history" | "prescriptions" | "lab_reports">("history");
+  
   if (!patient) {
     return <div className="p-8 text-center text-slate-500">Patient not found</div>;
   }
@@ -50,6 +57,7 @@ export default function PatientProfile() {
   const patientReports = reports.filter(r => r.patientId === patient.id);
   const patientChecks = symptomHistory.filter(s => s.patientId === patient.id);
   const patientPrescriptions = prescriptions.filter(p => p.patientId === patient.id);
+  const patientAnalyzedReports = analyzedReports?.filter(r => r.patientId === patient.id) || [];
 
   const handleSave = () => {
     updatePatient(patient.id, formData);
@@ -138,6 +146,59 @@ export default function PatientProfile() {
       window.print();
       setPrintingPrescriptionId(null);
     }, 100);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Size check (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError("File size exceeds 5MB limit.");
+      return;
+    }
+
+    const allowedTypes = [
+      "application/pdf", 
+      "text/plain", 
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/msword"
+    ];
+
+    if (!allowedTypes.includes(file.type) && !file.name.match(/\.(pdf|txt|docx|doc)$/i)) {
+       setUploadError("Unsupported file type. Please upload PDF, TXT, or DOCX.");
+       return;
+    }
+
+    setUploadError(null);
+    setIsAnalyzingFile(true);
+
+    try {
+      const analyzedData = await analyzeMedicalReport(file);
+      
+      const newAnalyzedReport = {
+        id: Date.now().toString(),
+        patientId: patient.id,
+        fileName: file.name,
+        uploadDate: new Date().toISOString(),
+        extractedData: analyzedData.extractedData,
+        summary: analyzedData.summary,
+        insights: analyzedData.insights,
+        recommendations: analyzedData.recommendations
+      };
+
+      await addAnalyzedReport(newAnalyzedReport);
+      // Switch to the lab reports tab to see the new upload
+      setActiveTab("lab_reports");
+      
+    } catch (error: any) {
+      console.error("Report Analysis Error:", error);
+      setUploadError(error.message || "Failed to analyze report.");
+    } finally {
+      setIsAnalyzingFile(false);
+      // Reset file input so same file can be uploaded again if needed
+      e.target.value = '';
+    }
   };
 
   const prescriptionToPrint = prescriptions.find(p => p.id === printingPrescriptionId);
@@ -260,6 +321,49 @@ export default function PatientProfile() {
 
         {/* Main Content Area */}
         <div className="w-full md:w-2/3 space-y-6">
+          {/* Custom Tabs Navigation */}
+          <div className="flex space-x-2 border-b border-slate-200">
+            <button
+              onClick={() => setActiveTab("history")}
+              className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+                activeTab === "history"
+                  ? "text-teal-700"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Clinical History
+              {activeTab === "history" && (
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-teal-600 rounded-t-full" />
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab("prescriptions")}
+              className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+                activeTab === "prescriptions"
+                  ? "text-emerald-700"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Prescriptions
+              {activeTab === "prescriptions" && (
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-600 rounded-t-full" />
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab("lab_reports")}
+              className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+                activeTab === "lab_reports"
+                  ? "text-indigo-700"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Lab Reports
+              {activeTab === "lab_reports" && (
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-t-full" />
+              )}
+            </button>
+          </div>
+
           {pendingReport && (
             <Card className="shadow-sm border-blue-200/60 bg-blue-50/30">
               <CardHeader className="pb-4 border-b border-blue-100">
@@ -311,7 +415,9 @@ export default function PatientProfile() {
             </Card>
           )}
 
-          <Card className="shadow-sm border-slate-200/60">
+          {/* HISTORY TAB */}
+          {activeTab === "history" && (
+          <Card className="shadow-sm border-slate-200/60 animate-in slide-in-from-right-4 duration-300">
             <CardHeader className="pb-4 border-b border-slate-100">
               <CardTitle className="text-lg">Generated Reports</CardTitle>
               <CardDescription>Automatically generated clinical summaries.</CardDescription>
@@ -345,8 +451,11 @@ export default function PatientProfile() {
               )}
             </CardContent>
           </Card>
+          )}
 
-          <Card className="shadow-sm border-slate-200/60">
+          {/* PRESCRIPTIONS TAB */}
+          {activeTab === "prescriptions" && (
+          <Card className="shadow-sm border-slate-200/60 animate-in slide-in-from-right-4 duration-300">
             <CardHeader className="pb-4 border-b border-slate-100">
               <CardTitle className="text-lg">Prescriptions</CardTitle>
               <CardDescription>Generated prescriptions for the patient.</CardDescription>
@@ -394,6 +503,166 @@ export default function PatientProfile() {
               )}
             </CardContent>
           </Card>
+          )}
+
+          {/* LAB REPORTS TAB */}
+          {activeTab === "lab_reports" && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+              {/* Upload Section */}
+              <Card className="shadow-sm border-indigo-200/60 bg-indigo-50/20">
+                <CardContent className="pt-6">
+                  <div className="flex flex-col items-center justify-center border-2 border-dashed border-indigo-200 rounded-xl p-8 bg-white transition-colors hover:bg-slate-50 relative">
+                    <input 
+                      type="file" 
+                      accept=".pdf,.txt,.doc,.docx"
+                      onChange={handleFileUpload}
+                      disabled={isAnalyzingFile}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                    />
+                    
+                    {isAnalyzingFile ? (
+                      <div className="flex flex-col items-center py-4">
+                        <Loader2 className="h-10 w-10 text-indigo-500 animate-spin mb-4" />
+                        <p className="text-sm font-medium text-slate-700">Analyzing medical report...</p>
+                        <p className="text-xs text-slate-500 mt-1 text-center max-w-[250px]">
+                          Gemini AI is extracting test results and generating clinical insights.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center">
+                         <div className="h-12 w-12 rounded-full bg-indigo-100 flex items-center justify-center mb-4">
+                           <UploadCloud className="h-6 w-6 text-indigo-600" />
+                         </div>
+                         <h3 className="text-base font-semibold text-slate-900 mb-1">Upload Medical Report</h3>
+                         <p className="text-sm text-slate-500 mb-4 text-center">
+                           Click or drag and drop to extract insights.<br/>
+                           Supports PDF, TXT, DOCX files.
+                         </p>
+                         <Button variant="outline" className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 pointer-events-none">
+                            Select File
+                         </Button>
+                      </div>
+                    )}
+                  </div>
+                  {uploadError && (
+                    <div className="mt-4 p-3 bg-red-50 text-red-700 text-sm rounded-md flex items-start gap-2 border border-red-100">
+                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <p>{uploadError}</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+               {/* Render Analyzed Reports */}
+               {patientAnalyzedReports.length === 0 ? (
+                <div className="text-center py-12 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                  <Activity className="mx-auto h-8 w-8 text-slate-300 mb-3" />
+                  <p className="font-medium text-slate-700">No analyzed reports yet</p>
+                  <p className="text-sm mt-1 max-w-sm mx-auto">Upload a patient's lab report above to automatically extract data and generate AI clinical insights.</p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {patientAnalyzedReports.map((report) => (
+                     <Card key={report.id} className="shadow-sm border-slate-200 overflow-hidden">
+                        <CardHeader className="bg-slate-50 pb-4 border-b border-slate-100">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <CardTitle className="text-lg text-indigo-900 flex items-center gap-2">
+                                <FileText className="h-5 w-5 text-indigo-500"/> 
+                                {report.fileName}
+                              </CardTitle>
+                              <CardDescription className="mt-1">
+                                Uploaded {new Date(report.uploadDate).toLocaleString()}
+                              </CardDescription>
+                            </div>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="pt-5 space-y-6">
+                           {/* Summary */}
+                           <div>
+                             <h4 className="text-sm font-semibold text-slate-900 mb-2 uppercase tracking-wide">AI Summary</h4>
+                             <p className="text-slate-700 bg-indigo-50/50 p-4 border border-indigo-100 rounded-lg text-sm leading-relaxed">
+                               {report.summary}
+                             </p>
+                           </div>
+
+                           {/* Key Findings (Abnormal Values) */}
+                           {report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0 && (
+                             <div>
+                               <h4 className="text-sm font-semibold text-red-800 mb-2 uppercase tracking-wide flex items-center gap-1.5">
+                                 <AlertTriangle className="h-4 w-4" />
+                                 Abnormal Findings
+                               </h4>
+                               <ul className="space-y-2">
+                                 {report.extractedData.abnormalValues.map((val, idx) => (
+                                   <li key={idx} className="bg-red-50 text-red-800 text-sm p-2.5 rounded-md border border-red-100 flex items-start gap-2">
+                                      <div className="h-1.5 w-1.5 rounded-full bg-red-500 mt-1.5 shrink-0" />
+                                      <span>{val}</span>
+                                   </li>
+                                 ))}
+                               </ul>
+                             </div>
+                           )}
+
+                           {/* Insights & Recommendations Grid */}
+                           <div className="grid md:grid-cols-2 gap-4">
+                              <div className="bg-amber-50/50 p-4 border border-amber-100 rounded-lg">
+                                <h4 className="text-sm font-semibold text-amber-900 mb-2 uppercase tracking-wide">Clinical Insights</h4>
+                                <p className="text-sm text-amber-900/80 leading-relaxed">
+                                  {report.insights}
+                                </p>
+                              </div>
+                              <div className="bg-emerald-50/50 p-4 border border-emerald-100 rounded-lg">
+                                <h4 className="text-sm font-semibold text-emerald-900 mb-2 uppercase tracking-wide">Recommendations</h4>
+                                <p className="text-sm text-emerald-900/80 leading-relaxed">
+                                  {report.recommendations}
+                                </p>
+                              </div>
+                           </div>
+
+                           {/* Detailed Test Results Table */}
+                           <div>
+                             <h4 className="text-sm font-semibold text-slate-900 mb-3 uppercase tracking-wide">Extracted Value Data</h4>
+                             <div className="border border-slate-200 rounded-lg overflow-hidden">
+                                <table className="w-full text-sm text-left">
+                                  <thead className="bg-slate-50 text-slate-600">
+                                    <tr>
+                                      <th className="px-4 py-3 font-medium">Test Name</th>
+                                      <th className="px-4 py-3 font-medium">Result</th>
+                                      <th className="px-4 py-3 font-medium">Reference Range</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 bg-white">
+                                    {report.extractedData.testNames.map((testName, idx) => {
+                                      const result = report.extractedData.results[testName] || "-";
+                                      const range = report.extractedData.referenceRanges[testName] || "-";
+                                      // Simple rudimentary check to see if it was flagged as abnormal in the array
+                                      // A more sophisticated check would parse numbers, but this focuses on UX
+                                      const isOftenAbnormal = report.extractedData.abnormalValues.some(abn => abn.toLowerCase().includes(testName.toLowerCase()));
+                                      
+                                      return (
+                                      <tr key={idx} className={isOftenAbnormal ? "bg-red-50/30" : ""}>
+                                        <td className="px-4 py-3 font-medium text-slate-900">
+                                          <div className="flex items-center gap-2">
+                                            {isOftenAbnormal && <AlertTriangle className="h-3 w-3 text-red-500" />}
+                                            {testName}
+                                          </div>
+                                        </td>
+                                        <td className={`px-4 py-3 ${isOftenAbnormal ? "text-red-700 font-medium" : "text-slate-700"}`}>{result}</td>
+                                        <td className="px-4 py-3 text-slate-500">{range}</td>
+                                      </tr>
+                                    )})}
+                                  </tbody>
+                                </table>
+                             </div>
+                           </div>
+                        </CardContent>
+                     </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

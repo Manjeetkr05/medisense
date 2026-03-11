@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import * as mammoth from "mammoth";
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) {
@@ -145,4 +146,92 @@ export async function generatePrescription(patientData: any) {
     return JSON.parse(response.text);
   }
   return { medications: [], instructions: "Failed to generate prescription." };
+}
+
+// --- NEW FEATURE: Analyzing User Uploaded Medical Reports ---
+
+export async function analyzeMedicalReport(file: File) {
+  const fileExtension = file.name.split('.').pop()?.toLowerCase();
+  let promptContent: any;
+
+  // Check if PDF
+  if (file.type === "application/pdf" || fileExtension === "pdf") {
+    const base64Data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve((reader.result as string).split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    promptContent = [
+      { text: "Analyze this medical laboratory/clinical report." },
+      { inlineData: { data: base64Data, mimeType: "application/pdf" } }
+    ];
+  }
+  // Check if DOCX
+  else if (fileExtension === "docx" || fileExtension === "doc") {
+    const arrayBuffer = await file.arrayBuffer();
+    const result = await mammoth.extractRawText({ arrayBuffer });
+    promptContent = `Analyze this medical laboratory/clinical report text:\n\n${result.value}`;
+  }
+  // Fallback (TXT or similar)
+  else {
+    const text = await file.text();
+    promptContent = `Analyze this medical laboratory/clinical report text:\n\n${text}`;
+  }
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: promptContent,
+    config: {
+      systemInstruction: "You are an expert clinical pathologist and AI medical report analyzer. Extract requested structured information accurately.",
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          summary: {
+            type: Type.STRING,
+            description: "A clear, 2-3 sentence summary of the report's overall findings."
+          },
+          extractedData: {
+            type: Type.OBJECT,
+            properties: {
+              testNames: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: "List of all medical tests performed."
+              },
+              results: {
+                type: Type.OBJECT,
+                description: "Key-value pair of the test name and its specific numerical or qualitative result."
+              },
+              referenceRanges: {
+                type: Type.OBJECT,
+                description: "Key-value pair of the test name and its normal reference range."
+              },
+              abnormalValues: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: "List of strings describing explicitly any test results that are out of the normal reference range, e.g. 'High Cholesterol (250 mg/dL)'."
+              }
+            },
+            required: ["testNames", "results", "referenceRanges", "abnormalValues"]
+          },
+          insights: {
+            type: Type.STRING,
+            description: "AI-generated insights explaining potential implications or causes of the findings, especially focusing on abnormal values."
+          },
+          recommendations: {
+            type: Type.STRING,
+            description: "General health recommendations, lifestyle changes, or advice on follow-up tests based on these findings."
+          }
+        },
+        required: ["summary", "extractedData", "insights", "recommendations"]
+      }
+    }
+  });
+
+  if (response.text) {
+    return JSON.parse(response.text);
+  }
+  throw new Error("Failed to extract meaningful data from the provided report.");
 }

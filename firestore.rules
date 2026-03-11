@@ -166,6 +166,19 @@ service cloud.firestore {
              (!('diagnosis' in data) || (data.diagnosis is string && data.diagnosis.size() < 1000));
     }
 
+    function isValidAnalyzedReport(data) {
+      return hasOnlyAllowedFields(['id', 'patientId', 'doctorId', 'fileName', 'uploadDate', 'extractedData', 'summary', 'insights', 'recommendations']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.patientId is string && data.patientId.size() > 0 &&
+             data.doctorId is string && data.doctorId == request.auth.uid &&
+             data.fileName is string &&
+             isValidDateString(data.uploadDate) &&
+             data.extractedData is map &&
+             data.summary is string &&
+             data.insights is string &&
+             data.recommendations is string;
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -208,6 +221,13 @@ service cloud.firestore {
       allow read: if isAuthenticated() && resource.data.doctorId == request.auth.uid;
       allow create: if isAuthenticated() && isValidPrescription(request.resource.data);
       allow update: if isAuthenticated() && isDocOwner() && isValidPrescription(request.resource.data) && request.resource.data.doctorId == resource.data.doctorId;
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    match /analyzedReports/{reportId} {
+      allow read: if isAuthenticated() && resource.data.doctorId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidAnalyzedReport(request.resource.data);
+      allow update: if isAuthenticated() && isDocOwner() && isValidAnalyzedReport(request.resource.data) && request.resource.data.doctorId == resource.data.doctorId;
       allow delete: if isAuthenticated() && isDocOwner();
     }
   }

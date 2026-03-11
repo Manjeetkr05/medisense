@@ -67,3 +67,19 @@ export interface Prescription {
   instructions: string;
   diagnosis?: string;
 }
+export interface AnalyzedReport {
+  id: string;
+  patientId: string;
+  doctorId?: string;
+  fileName: string;
+  uploadDate: string;
+  extractedData: {
+    testNames: string[];
+    results: Record<string, string>;
+    referenceRanges: Record<string, string>;
+    abnormalValues: string[];
+  };
+  summary: string;
+  insights: string;
+  recommendations: string;
+}

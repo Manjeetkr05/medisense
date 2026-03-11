@@ -8,6 +8,7 @@ import {
   HealthTip,
   Report,
   Prescription,
+  AnalyzedReport,
 } from "../types";
 import { db, auth, handleFirestoreError, OperationType } from "../firebase";
 import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs } from "firebase/firestore";
@@ -21,6 +22,7 @@ interface AppState {
   healthTips: HealthTip[];
   reports: Report[];
   prescriptions: Prescription[];
+  analyzedReports: AnalyzedReport[];
   isAuthReady: boolean;
   setAuthReady: (ready: boolean) => void;
   login: (doctor: Doctor) => void;
@@ -28,6 +30,7 @@ interface AppState {
   setPatients: (patients: Patient[]) => void;
   setReports: (reports: Report[]) => void;
   setPrescriptions: (prescriptions: Prescription[]) => void;
+  setAnalyzedReports: (analyzedReports: AnalyzedReport[]) => void;
   setSymptomHistory: (history: SymptomCheck[]) => void;
   addPatient: (patient: Patient) => Promise<void>;
   updatePatient: (id: string, updates: Partial<Patient>) => Promise<void>;
@@ -38,6 +41,7 @@ interface AppState {
   addHealthTip: (tip: HealthTip) => void;
   addReport: (report: Report) => Promise<void>;
   addPrescription: (prescription: Prescription) => Promise<void>;
+  addAnalyzedReport: (report: AnalyzedReport) => Promise<void>;
 }
 
 export const useStore = create<AppState>()(
@@ -51,6 +55,7 @@ export const useStore = create<AppState>()(
       healthTips: [],
       reports: [],
       prescriptions: [],
+      analyzedReports: [],
       isAuthReady: false,
       setAuthReady: (ready) => set({ isAuthReady: ready }),
       login: (doctor) => set({ doctor }),
@@ -63,11 +68,13 @@ export const useStore = create<AppState>()(
           healthTips: [],
           reports: [],
           prescriptions: [],
+          analyzedReports: [],
           patients: [],
         }),
       setPatients: (patients) => set({ patients }),
       setReports: (reports) => set({ reports }),
       setPrescriptions: (prescriptions) => set({ prescriptions }),
+      setAnalyzedReports: (analyzedReports) => set({ analyzedReports }),
       setSymptomHistory: (symptomHistory) => set({ symptomHistory }),
       addPatient: async (patient) => {
         const doctorId = get().doctor?.id;
@@ -138,6 +145,19 @@ export const useStore = create<AppState>()(
           await setDoc(doc(db, "prescriptions", newPrescription.id), newPrescription);
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "prescriptions");
+        }
+      },
+      addAnalyzedReport: async (report) => {
+        const doctorId = get().doctor?.id;
+        if (!doctorId) return;
+        
+        const newReport = { ...report, doctorId };
+        set((state) => ({ analyzedReports: [newReport, ...state.analyzedReports] }));
+        
+        try {
+          await setDoc(doc(db, "analyzedReports", report.id), newReport);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.CREATE, "analyzedReports");
         }
       },
     }),

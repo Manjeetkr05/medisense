@@ -21,7 +21,7 @@ import { useStore } from "./store/useStore";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, query, where, onSnapshot, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
-import { Patient, Report, Prescription, SymptomCheck, Doctor } from "./types";
+import { Patient, Report, Prescription, SymptomCheck, Doctor, AnalyzedReport } from "./types";
 
 function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const { 
@@ -31,6 +31,7 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
     setPatients, 
     setReports, 
     setPrescriptions, 
+    setAnalyzedReports,
     setSymptomHistory,
     doctor
   } = useStore();
@@ -118,13 +119,21 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setSymptomHistory(checksData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     }, (error) => handleFirestoreError(error, OperationType.LIST, "symptomChecks"));
 
+    const analyzedReportsQuery = query(collection(db, "analyzedReports"), where("doctorId", "==", doctor.id));
+    const unsubscribeAnalyzedReports = onSnapshot(analyzedReportsQuery, (snapshot) => {
+      const analyzedData: AnalyzedReport[] = [];
+      snapshot.forEach((doc) => analyzedData.push(doc.data() as AnalyzedReport));
+      setAnalyzedReports(analyzedData.sort((a, b) => new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime()));
+    }, (error) => handleFirestoreError(error, OperationType.LIST, "analyzedReports"));
+
     return () => {
       unsubscribePatients();
       unsubscribeReports();
       unsubscribePrescriptions();
       unsubscribeSymptomChecks();
+      unsubscribeAnalyzedReports();
     };
-  }, [doctor?.id, setPatients, setReports, setPrescriptions, setSymptomHistory]);
+  }, [doctor?.id, setPatients, setReports, setPrescriptions, setAnalyzedReports, setSymptomHistory]);
 
   return <>{children}</>;
 }
