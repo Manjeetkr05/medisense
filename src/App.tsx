@@ -101,8 +101,34 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const reportsQuery = query(collection(db, "reports"), where("doctorId", "==", doctor.id));
     const unsubscribeReports = onSnapshot(reportsQuery, (snapshot) => {
       const reportsData: Report[] = [];
-      snapshot.forEach((doc) => reportsData.push(doc.data() as Report));
+      const analyzedData: AnalyzedReport[] = [];
+      
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        if (data.diagnosis === "AI_ANALYSIS") {
+          try {
+            const parsed = JSON.parse(data.content);
+            analyzedData.push({
+              id: data.id,
+              patientId: data.patientId,
+              doctorId: data.doctorId,
+              fileName: parsed.fileName || "Analyzed Report",
+              uploadDate: data.date,
+              extractedData: parsed.extractedData,
+              summary: parsed.summary,
+              insights: parsed.insights,
+              recommendations: parsed.recommendations
+            });
+          } catch (e) {
+            console.error("Failed to parse AI_ANALYSIS report", e);
+          }
+        } else {
+          reportsData.push(data as Report);
+        }
+      });
+      
       setReports(reportsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+      setAnalyzedReports(analyzedData.sort((a, b) => new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime()));
     }, (error) => handleFirestoreError(error, OperationType.LIST, "reports"));
 
     const prescriptionsQuery = query(collection(db, "prescriptions"), where("doctorId", "==", doctor.id));
@@ -119,19 +145,11 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
       setSymptomHistory(checksData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
     }, (error) => handleFirestoreError(error, OperationType.LIST, "symptomChecks"));
 
-    const analyzedReportsQuery = query(collection(db, "analyzedReports"), where("doctorId", "==", doctor.id));
-    const unsubscribeAnalyzedReports = onSnapshot(analyzedReportsQuery, (snapshot) => {
-      const analyzedData: AnalyzedReport[] = [];
-      snapshot.forEach((doc) => analyzedData.push(doc.data() as AnalyzedReport));
-      setAnalyzedReports(analyzedData.sort((a, b) => new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime()));
-    }, (error) => handleFirestoreError(error, OperationType.LIST, "analyzedReports"));
-
     return () => {
       unsubscribePatients();
       unsubscribeReports();
       unsubscribePrescriptions();
       unsubscribeSymptomChecks();
-      unsubscribeAnalyzedReports();
     };
   }, [doctor?.id, setPatients, setReports, setPrescriptions, setAnalyzedReports, setSymptomHistory]);
 

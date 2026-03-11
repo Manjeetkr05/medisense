@@ -155,9 +155,23 @@ export const useStore = create<AppState>()(
         set((state) => ({ analyzedReports: [newReport, ...state.analyzedReports] }));
         
         try {
-          await setDoc(doc(db, "analyzedReports", report.id), newReport);
+          const reportPayload: Report = {
+            id: report.id,
+            patientId: report.patientId,
+            doctorId: doctorId,
+            date: report.uploadDate,
+            diagnosis: "AI_ANALYSIS",
+            content: JSON.stringify({
+              fileName: report.fileName,
+              extractedData: report.extractedData,
+              summary: report.summary,
+              insights: report.insights,
+              recommendations: report.recommendations
+            })
+          };
+          await setDoc(doc(db, "reports", report.id), reportPayload);
         } catch (error) {
-          handleFirestoreError(error, OperationType.CREATE, "analyzedReports");
+          handleFirestoreError(error, OperationType.CREATE, "reports");
         }
       },
     }),
