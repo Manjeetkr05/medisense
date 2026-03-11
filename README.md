@@ -7,6 +7,7 @@
 ### AI-Powered Clinical Decision Support for Indian Healthcare Professionals
 
 [![Live Demo](https://img.shields.io/badge/🌐_Live_Demo-manjeetfinalproject-orange?style=flat-square)](https://manjeetfinalproject.web.app)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/your-username/medisense-pro&env=GEMINI_API_KEY&envDescription=Google%20Gemini%20API%20key%20from%20aistudio.google.com)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript)](https://typescriptlang.org)
 [![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)](https://firebase.google.com)
