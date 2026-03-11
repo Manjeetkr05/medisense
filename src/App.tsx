@@ -55,14 +55,14 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
               login({ ...docData, id: docData.id || user.uid });
             }
           } else {
-            // Create new doctor document — admin is auto-approved, everyone else is pending
+            // Create new doctor document — all accounts are auto-approved
             const newDoctor: Doctor = {
               id: user.uid,
               name: user.displayName || "Doctor",
               email: user.email || "",
               specialty: "General Practice",
               role: isAdmin ? "admin" : "doctor",
-              status: isAdmin ? "approved" : "pending",
+              status: "approved",
             };
             await setDoc(doctorRef, { ...newDoctor, uid: user.uid });
             login(newDoctor);
@@ -75,7 +75,7 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
             email: user.email || "",
             specialty: "General Practice",
             role: "doctor",
-            status: "pending",
+            status: "approved",
           });
         }
       } else {
@@ -139,34 +139,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   
   if (!doctor) {
     return <Navigate to="/login" replace />;
-  }
-
-  if (doctor.status === 'pending') {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4 text-center">
-        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full space-y-6">
-          <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900">Account Pending Approval</h2>
-          <p className="text-slate-600">
-            Your account has been created and is currently pending administrator approval. 
-            You will be able to access the platform once your credentials have been verified.
-          </p>
-          <button 
-            onClick={() => {
-              useStore.getState().logout();
-              auth.signOut();
-            }}
-            className="w-full py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors font-medium"
-          >
-            Sign Out
-          </button>
-        </div>
-      </div>
-    );
   }
 
   return <>{children}</>;
