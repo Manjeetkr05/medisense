@@ -75,7 +75,8 @@ service cloud.firestore {
     function isAdmin() {
       return isAuthenticated() &&
         (get(/databases/$(database)/documents/doctors/$(request.auth.uid)).data.role == 'admin' ||
-          request.auth.token.email == "gurjotgagan@gmail.com"); // Default admin
+          request.auth.token.email == "gurjotgagan@gmail.com" ||
+          request.auth.token.email == "mayankjaiswal543@gmail.com");
     }
 
     function isDocOwner() {
@@ -171,8 +172,14 @@ service cloud.firestore {
 
     match /doctors/{doctorId} {
       allow read: if isOwner(doctorId) || isAdmin();
+      // New users create their own doc as 'doctor'/'pending'; admin can create with any role/status
       allow create: if isAuthenticated() && isOwner(doctorId) && isValidDoctor(request.resource.data) && (request.resource.data.role == 'doctor' || isAdmin());
-      allow update: if isAuthenticated() && isValidDoctor(request.resource.data) && uidNotModified() && ((isOwner(doctorId) && request.resource.data.role == resource.data.role) || isAdmin());
+      // Admin can do any update (including partial status/role changes from AdminPanel)
+      // Owner can only update their own non-sensitive fields (not role or status)
+      allow update: if isAdmin() ||
+        (isAuthenticated() && isOwner(doctorId) && isValidDoctor(request.resource.data) &&
+         uidNotModified() && request.resource.data.role == resource.data.role &&
+         request.resource.data.status == resource.data.status);
       allow delete: if isAdmin();
     }
 

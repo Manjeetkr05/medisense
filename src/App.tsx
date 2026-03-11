@@ -20,7 +20,7 @@ import Profile from "./pages/Profile";
 import { useStore } from "./store/useStore";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, query, where, onSnapshot, doc, getDoc, setDoc } from "firebase/firestore";
+import { collection, query, where, onSnapshot, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { Patient, Report, Prescription, SymptomCheck, Doctor } from "./types";
 
 function FirebaseProvider({ children }: { children: React.ReactNode }) {
@@ -41,46 +41,34 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
         try {
           const doctorRef = doc(db, "doctors", user.uid);
           const doctorSnap = await getDoc(doctorRef);
+          const ADMIN_EMAILS = ["gurjotgagan@gmail.com", "mayankjaiswal543@gmail.com"];
+          const isAdmin = ADMIN_EMAILS.includes(user.email || "");
 
           if (doctorSnap.exists()) {
             const docData = doctorSnap.data() as Doctor;
-            const isAdmin = user.email === "gurjotgagan@gmail.com";
-            const needsUpdate =
-              (isAdmin && (docData.role !== "admin" || docData.status !== "approved")) ||
-              (!isAdmin && docData.status === "pending");
-
-            if (needsUpdate) {
-              const updatedDoctor = {
-                ...docData,
-                role: isAdmin ? ("admin" as const) : docData.role,
-                status: "approved" as const,
-                uid: user.uid,
-                id: user.uid,
-              };
-              await setDoc(doctorRef, updatedDoctor, { merge: true });
+            // Only auto-fix the admin account's role/status
+            if (isAdmin && (docData.role !== "admin" || docData.status !== "approved")) {
+              const updatedDoctor = { ...docData, role: "admin" as const, status: "approved" as const, uid: user.uid, id: user.uid };
+              await updateDoc(doctorRef, { role: "admin", status: "approved" });
               login(updatedDoctor);
             } else {
-              login(docData);
+              login({ ...docData, id: docData.id || user.uid });
             }
           } else {
-            const isDefaultAdmin = user.email === "gurjotgagan@gmail.com";
-            // Create new doctor document
+            // Create new doctor document — admin is auto-approved, everyone else is pending
             const newDoctor: Doctor = {
               id: user.uid,
               name: user.displayName || "Doctor",
               email: user.email || "",
               specialty: "General Practice",
-              role: isDefaultAdmin ? "admin" : "doctor",
-              status: "approved", // Auto-approve all new accounts
+              role: isAdmin ? "admin" : "doctor",
+              status: isAdmin ? "approved" : "pending",
             };
-            
-            // We need to use the uid field for the rules
             await setDoc(doctorRef, { ...newDoctor, uid: user.uid });
             login(newDoctor);
           }
         } catch (error) {
           console.error("Error fetching/creating doctor profile:", error);
-          // Fallback login if firestore fails
           login({
             id: user.uid,
             name: user.displayName || "Doctor",
