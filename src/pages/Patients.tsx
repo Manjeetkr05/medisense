@@ -35,10 +35,6 @@ export default function Patients() {
       age: parseInt(newPatient.age),
       gender: newPatient.gender,
       mrn: newPatient.mrn || `MRN-${Math.floor(Math.random() * 10000)}`,
-      contact: "",
-      address: "",
-      bloodGroup: "",
-      medicalHistory: "",
       doctorId: "default"
     };
 

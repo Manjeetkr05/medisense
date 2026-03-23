@@ -4,10 +4,10 @@ export interface Patient {
   name: string;
   age: number;
   gender: string;
-  contact: string;
-  address: string;
-  bloodGroup: string;
-  medicalHistory: string;
+  contact?: string;
+  address?: string;
+  bloodGroup?: string;
+  medicalHistory?: string;
   doctorId: string;
   chiefComplaints?: string;
   allergies?: string;
