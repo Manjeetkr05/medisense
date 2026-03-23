@@ -1,7 +1,9 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import * as mammoth from "mammoth";
 
-const apiKey = process.env.GEMINI_API_KEY;
+// @ts-ignore: Vite environment variables
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+
 if (!apiKey) {
   console.warn("GEMINI_API_KEY is not set. AI features will be unavailable.");
 }
@@ -80,7 +82,7 @@ Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". 
                 required: ["test", "reason", "priority"]
               }
             },
-            recommendedSpecialist: { type: Type.STRING, nullable: true },
+            recommendedSpecialist: { type: Type.STRING },
             soapNote: {
               type: Type.OBJECT,
               properties: {
@@ -121,9 +123,12 @@ Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". 
       return parseGeminiJsonResponse<any>(response.text);
     }
     return null;
-  } catch (error) {
-    console.error("PredictDiseases Error:", error);
-    throw error;
+  } catch (error: any) {
+    console.error("PredictDiseases Error:", error?.message || error);
+    if (error?.message?.includes("API key not valid") || !apiKey) {
+      throw new Error("Missing or invalid Gemini API Key. Please add it to your .env file.");
+    }
+    throw new Error(error?.message || "Unknown error occurred during clinical analysis.");
   }
 }
 

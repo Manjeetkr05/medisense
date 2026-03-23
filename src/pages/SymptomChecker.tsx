@@ -75,9 +75,10 @@ export default function SymptomChecker() {
         symptoms,
         prediction,
       } as any);
-    } catch (err) {
-      console.error(err);
-      setError("Failed to analyze symptoms. Please try again.");
+    } catch (err: any) {
+      console.error('Symptom checking error:', err);
+      // Ensure the error message is visible!
+      setError(err.message || "Failed to analyze symptoms. Please try again.");
     } finally {
       setLoading(false);
     }
