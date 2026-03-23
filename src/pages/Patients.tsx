@@ -23,11 +23,12 @@ export default function Patients() {
     age: "",
     gender: "Male",
     mrn: "",
+    contact: "",
   });
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPatient.name || !newPatient.age) return;
+    if (!newPatient.name || !newPatient.age || !newPatient.contact || !newPatient.contact) return;
 
     const patient = {
       id: Date.now().toString(),
@@ -35,12 +36,13 @@ export default function Patients() {
       age: parseInt(newPatient.age),
       gender: newPatient.gender,
       mrn: newPatient.mrn || `MRN-${Math.floor(Math.random() * 10000)}`,
+      contact: newPatient.contact,
       doctorId: "default"
     };
 
     addPatient(patient);
     setShowAdd(false);
-    setNewPatient({ name: "", age: "", gender: "Male", mrn: "" });
+    setNewPatient({ name: "", age: "", gender: "Male", mrn: "", contact: "" });
   };
 
   const handleSelectPatient = (id: string) => {
@@ -138,6 +140,23 @@ export default function Patients() {
                     setNewPatient({ ...newPatient, mrn: e.target.value })
                   }
                   placeholder="Auto-generated if blank"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Contact Number</label>
+                <Input required value={newPatient.contact} onChange={(e) => setNewPatient({ ...newPatient, contact: e.target.value })} placeholder="e.g. +91 9876543210" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">
+                  Contact Number
+                </label>
+                <Input
+                  required
+                  value={newPatient.contact}
+                  onChange={(e) =>
+                    setNewPatient({ ...newPatient, contact: e.target.value })
+                  }
+                  placeholder="e.g. +91 9876543210"
                 />
               </div>
               <div className="lg:col-span-4 flex justify-end gap-2 mt-2">

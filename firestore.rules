@@ -123,13 +123,14 @@ service cloud.firestore {
     }
 
     function isValidPatient(data) {
-      return hasOnlyAllowedFields(['id', 'doctorId', 'name', 'age', 'gender', 'mrn', 'chiefComplaints', 'medicalHistory', 'allergies']) &&
+      return hasOnlyAllowedFields(['id', 'doctorId', 'name', 'age', 'gender', 'mrn', 'contact', 'chiefComplaints', 'medicalHistory', 'allergies']) &&
              data.id is string && data.id.size() > 0 &&
              data.doctorId is string && data.doctorId == request.auth.uid &&
              data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
              data.age is number && data.age >= 0 && data.age <= 150 &&
              data.gender is string && data.gender.size() < 20 &&
              data.mrn is string && data.mrn.size() < 50 &&
+             (!('contact' in data) || (data.contact is string && data.contact.size() < 50)) &&
              (!('chiefComplaints' in data) || (data.chiefComplaints is string && data.chiefComplaints.size() < 5000)) &&
              (!('medicalHistory' in data) || (data.medicalHistory is string && data.medicalHistory.size() < 5000)) &&
              (!('allergies' in data) || (data.allergies is string && data.allergies.size() < 1000));
