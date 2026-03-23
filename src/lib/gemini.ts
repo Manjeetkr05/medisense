@@ -125,8 +125,10 @@ Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". 
     return null;
   } catch (error: any) {
     console.error("PredictDiseases Error:", error?.message || error);
-    if (error?.message?.includes("API key not valid") || !apiKey) {
-      throw new Error("Missing or invalid Gemini API Key. Please add it to your .env file.");
+    if (error?.message?.includes("API key not valid")) {
+      throw new Error(`Google rejected the API key as invalid (Key starts with: ${apiKey ? apiKey.substring(0, 4) + '...' : 'None'}). Please generate a new key at Google AI Studio.`);
+    } else if (!apiKey) {
+      throw new Error("Missing Gemini API Key. Please add VITE_GEMINI_API_KEY to your .env file and restart the dev server.");
     }
     throw new Error(error?.message || "Unknown error occurred during clinical analysis.");
   }
