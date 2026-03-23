@@ -7,12 +7,27 @@ if (!apiKey) {
 }
 const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
+function parseGeminiJsonResponse<T>(rawText: string): T {
+  try {
+    let cleanedText = rawText.trim();
+    if (cleanedText.startsWith('```')) {
+      cleanedText = cleanedText.replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/i, '');
+    }
+    return JSON.parse(cleanedText) as T;
+  } catch (error) {
+    console.error('Gemini raw response:', rawText);
+    console.error('Parse error:', error);
+    throw error;
+  }
+}
+
 export async function predictDiseases(symptoms: string, patientInfo?: string) {
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: `Patient Info: ${patientInfo || "Not provided"}\nSymptoms: ${symptoms}`,
-    config: {
-      systemInstruction: `YOU ARE:
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: `Patient Info: ${patientInfo || "Not provided"}\nSymptoms: ${symptoms}`,
+      config: {
+        systemInstruction: `YOU ARE:
 A clinical documentation assistant built for Indian healthcare professionals. You think like a senior consultant helping a junior doctor organize their clinical thinking — not an AI guessing diseases.
 
 YOU ARE NOT:
@@ -30,87 +45,91 @@ CRITICAL BEHAVIOR RULES:
 
 TONE:
 Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". Use precise medical phrasing.`,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          emergencyAlert: { type: Type.BOOLEAN },
-          clinicalSummary: { type: Type.STRING },
-          differentialChecklist: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                condition: { type: Type.STRING },
-                probability: { type: Type.STRING },
-                supportingSymptoms: { type: Type.ARRAY, items: { type: Type.STRING } },
-                arguingAgainst: { type: Type.ARRAY, items: { type: Type.STRING } },
-                confirmingTest: { type: Type.STRING },
-                urgency: { type: Type.STRING }
-              },
-              required: ["condition", "probability", "supportingSymptoms", "arguingAgainst", "confirmingTest", "urgency"]
-            }
-          },
-          riskScore: { type: Type.INTEGER },
-          redFlags: { type: Type.ARRAY, items: { type: Type.STRING } },
-          suggestedInvestigations: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                test: { type: Type.STRING },
-                reason: { type: Type.STRING },
-                priority: { type: Type.STRING }
-              },
-              required: ["test", "reason", "priority"]
-            }
-          },
-          recommendedSpecialist: { type: Type.STRING, nullable: true },
-          soapNote: {
-            type: Type.OBJECT,
-            properties: {
-              Subjective: { type: Type.STRING },
-              Objective: { type: Type.STRING },
-              Assessment: { type: Type.STRING },
-              Plan: { type: Type.STRING }
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            emergencyAlert: { type: Type.BOOLEAN },
+            clinicalSummary: { type: Type.STRING },
+            differentialChecklist: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  condition: { type: Type.STRING },
+                  probability: { type: Type.STRING },
+                  supportingSymptoms: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  arguingAgainst: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  confirmingTest: { type: Type.STRING },
+                  urgency: { type: Type.STRING }
+                },
+                required: ["condition", "probability", "supportingSymptoms", "arguingAgainst", "confirmingTest", "urgency"]
+              }
             },
-            required: ["Subjective", "Objective", "Assessment", "Plan"]
-          },
-          prescriptionSuggestions: {
-            type: Type.ARRAY,
-            items: {
+            riskScore: { type: Type.INTEGER },
+            redFlags: { type: Type.ARRAY, items: { type: Type.STRING } },
+            suggestedInvestigations: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  test: { type: Type.STRING },
+                  reason: { type: Type.STRING },
+                  priority: { type: Type.STRING }
+                },
+                required: ["test", "reason", "priority"]
+              }
+            },
+            recommendedSpecialist: { type: Type.STRING, nullable: true },
+            soapNote: {
               type: Type.OBJECT,
               properties: {
-                genericName: { type: Type.STRING },
-                dosage: { type: Type.STRING },
-                frequency: { type: Type.STRING },
-                duration: { type: Type.STRING },
-                contraindications: { type: Type.ARRAY, items: { type: Type.STRING } }
+                Subjective: { type: Type.STRING },
+                Objective: { type: Type.STRING },
+                Assessment: { type: Type.STRING },
+                Plan: { type: Type.STRING }
               },
-              required: ["genericName", "dosage", "frequency", "duration", "contraindications"]
-            }
+              required: ["Subjective", "Objective", "Assessment", "Plan"]
+            },
+            prescriptionSuggestions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  genericName: { type: Type.STRING },
+                  dosage: { type: Type.STRING },
+                  frequency: { type: Type.STRING },
+                  duration: { type: Type.STRING },
+                  contraindications: { type: Type.ARRAY, items: { type: Type.STRING } }
+                },
+                required: ["genericName", "dosage", "frequency", "duration", "contraindications"]
+              }
+            },
+            patientEducationNote: { type: Type.STRING },
+            disclaimer: { type: Type.STRING }
           },
-          patientEducationNote: { type: Type.STRING },
-          disclaimer: { type: Type.STRING }
+          required: [
+            "emergencyAlert", "clinicalSummary", "differentialChecklist", 
+            "riskScore", "redFlags", "suggestedInvestigations", 
+            "soapNote", "prescriptionSuggestions", "patientEducationNote", "disclaimer"
+          ]
         },
-        required: [
-          "emergencyAlert", "clinicalSummary", "differentialChecklist", 
-          "riskScore", "redFlags", "suggestedInvestigations", 
-          "soapNote", "prescriptionSuggestions", "patientEducationNote", "disclaimer"
-        ]
       },
-    },
-  });
+    });
 
-  if (response.text) {
-    return JSON.parse(response.text);
+    if (response.text) {
+      return parseGeminiJsonResponse<any>(response.text);
+    }
+    return null;
+  } catch (error) {
+    console.error("PredictDiseases Error:", error);
+    throw error;
   }
-  return null;
 }
 
 export async function generateHealthTip() {
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: "gemini-2.0-flash",
     contents:
       "Provide a short, actionable clinical insight or best practice reminder for a doctor. Keep it under 2 sentences.",
     config: {
@@ -126,7 +145,7 @@ export async function generateHealthTip() {
 
 export function createChatSession() {
   return ai.chats.create({
-    model: "gemini-2.5-flash",
+    model: "gemini-2.0-flash",
     config: {
       systemInstruction:
         "You are MediSense, an AI clinical assistant for doctors. You provide structured, safe, and evidence-based medical information, differential diagnoses, and treatment guidelines. Use professional medical terminology. Remind the doctor to verify with clinical judgment.",
@@ -136,7 +155,7 @@ export function createChatSession() {
 
 export async function generateReport(patientData: any) {
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: "gemini-2.0-flash",
     contents: `Generate a professional clinical summary report for the following patient based on the provided details.
     
     Name: ${patientData.name}
@@ -156,39 +175,43 @@ export async function generateReport(patientData: any) {
 }
 
 export async function generatePrescription(patientData: any) {
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: `Suggest a standard prescription for the following patient based on their diagnosis and details.
-    
-    Name: ${patientData.name}
-    Age/Gender: ${patientData.age} ${patientData.gender}
-    Allergies: ${patientData.allergies}
-    Diagnosis: ${patientData.diagnosis}
-    
-    Provide a JSON object with 'medications' (array of strings) and 'instructions' (string). Use generic drug names and formulations commonly available in India (e.g., Paracetamol 500mg, Pantoprazole 40mg). Format the prescription according to Indian medical standards.`,
-    config: {
-      systemInstruction: "You are a clinical decision support system suggesting medications for Indian patients. Always remind the doctor to verify dosages.",
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          medications: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: "List of suggested medications with dosages"
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: `Suggest a standard prescription for the following patient based on their diagnosis and details.
+      
+      Name: ${patientData.name}
+      Age/Gender: ${patientData.age} ${patientData.gender}
+      Allergies: ${patientData.allergies}
+      Diagnosis: ${patientData.diagnosis}
+      
+      Provide a JSON object with 'medications' (array of strings) and 'instructions' (string). Use generic drug names and formulations commonly available in India (e.g., Paracetamol 500mg, Pantoprazole 40mg). Format the prescription according to Indian medical standards.`,
+      config: {
+        systemInstruction: "You are a clinical decision support system suggesting medications for Indian patients. Always remind the doctor to verify dosages.",
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            medications: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: "List of suggested medications with dosages"
+            },
+            instructions: {
+              type: Type.STRING,
+              description: "General instructions for the patient"
+            }
           },
-          instructions: {
-            type: Type.STRING,
-            description: "General instructions for the patient"
-          }
-        },
-        required: ["medications", "instructions"]
+          required: ["medications", "instructions"]
+        }
       }
+    });
+    
+    if (response.text) {
+      return parseGeminiJsonResponse<any>(response.text);
     }
-  });
-  
-  if (response.text) {
-    return JSON.parse(response.text);
+  } catch (error) {
+    console.error("Prescription generation error:", error);
   }
   return { medications: [], instructions: "Failed to generate prescription." };
 }
@@ -224,59 +247,63 @@ export async function analyzeMedicalReport(file: File) {
     promptContent = `Analyze this medical laboratory/clinical report text:\n\n${text}`;
   }
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: promptContent,
-    config: {
-      systemInstruction: "You are an expert clinical pathologist and AI medical report analyzer. Extract requested structured information accurately.",
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          summary: {
-            type: Type.STRING,
-            description: "A clear, 2-3 sentence summary of the report's overall findings."
-          },
-          extractedData: {
-            type: Type.OBJECT,
-            properties: {
-              testNames: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: "List of all medical tests performed."
-              },
-              results: {
-                type: Type.OBJECT,
-                description: "Key-value pair of the test name and its specific numerical or qualitative result."
-              },
-              referenceRanges: {
-                type: Type.OBJECT,
-                description: "Key-value pair of the test name and its normal reference range."
-              },
-              abnormalValues: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: "List of strings describing explicitly any test results that are out of the normal reference range, e.g. 'High Cholesterol (250 mg/dL)'."
-              }
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: promptContent,
+      config: {
+        systemInstruction: "You are an expert clinical pathologist and AI medical report analyzer. Extract requested structured information accurately.",
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: {
+              type: Type.STRING,
+              description: "A clear, 2-3 sentence summary of the report's overall findings."
             },
-            required: ["testNames", "results", "referenceRanges", "abnormalValues"]
+            extractedData: {
+              type: Type.OBJECT,
+              properties: {
+                testNames: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                  description: "List of all medical tests performed."
+                },
+                results: {
+                  type: Type.OBJECT,
+                  description: "Key-value pair of the test name and its specific numerical or qualitative result."
+                },
+                referenceRanges: {
+                  type: Type.OBJECT,
+                  description: "Key-value pair of the test name and its normal reference range."
+                },
+                abnormalValues: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                  description: "List of strings describing explicitly any test results that are out of the normal reference range, e.g. 'High Cholesterol (250 mg/dL)'."
+                }
+              },
+              required: ["testNames", "results", "referenceRanges", "abnormalValues"]
+            },
+            insights: {
+              type: Type.STRING,
+              description: "AI-generated insights explaining potential implications or causes of the findings, especially focusing on abnormal values."
+            },
+            recommendations: {
+              type: Type.STRING,
+              description: "General health recommendations, lifestyle changes, or advice on follow-up tests based on these findings."
+            }
           },
-          insights: {
-            type: Type.STRING,
-            description: "AI-generated insights explaining potential implications or causes of the findings, especially focusing on abnormal values."
-          },
-          recommendations: {
-            type: Type.STRING,
-            description: "General health recommendations, lifestyle changes, or advice on follow-up tests based on these findings."
-          }
-        },
-        required: ["summary", "extractedData", "insights", "recommendations"]
+          required: ["summary", "extractedData", "insights", "recommendations"]
+        }
       }
-    }
-  });
+    });
 
-  if (response.text) {
-    return JSON.parse(response.text);
+    if (response.text) {
+      return parseGeminiJsonResponse<any>(response.text);
+    }
+  } catch (error) {
+    console.error("Medical report analysis error:", error);
   }
   throw new Error("Failed to extract meaningful data from the provided report.");
 }
