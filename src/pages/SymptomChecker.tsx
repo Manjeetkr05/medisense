@@ -9,6 +9,13 @@ import {
   ChevronRight,
   Loader2,
   Users,
+  Stethoscope,
+  MapPin,
+  FileCheck,
+  AlertOctagon,
+  Pill,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 import { useStore } from "../store/useStore";
 import { predictDiseases } from "../lib/gemini";
@@ -29,11 +36,11 @@ export default function SymptomChecker() {
   const initialSymptoms = location.state?.initialSymptoms || "";
   const [symptoms, setSymptoms] = useState(initialSymptoms);
   const [loading, setLoading] = useState(false);
-  const [results, setResults] = useState<PredictionResult[] | null>(null);
+  const [results, setResults] = useState<PredictionResult | null>(null);
   const [error, setError] = useState("");
+  const [soapExpanded, setSoapExpanded] = useState(false);
 
-  const { patients, activePatientId, setActivePatient, addSymptomCheck } =
-    useStore();
+  const { patients, activePatientId, setActivePatient, addSymptomCheck } = useStore();
 
   useEffect(() => {
     if (initialSymptoms && activePatientId && !results && !loading) {
@@ -55,19 +62,19 @@ export default function SymptomChecker() {
 
     const patient = patients.find((p) => p.id === activePatientId);
     const patientInfo = patient
-      ? `${patient.age}yo ${patient.gender}`
+      ? `${patient.age}yo ${patient.gender}, Medical History: ${patient.medicalHistory || 'None'}`
       : undefined;
 
     try {
-      const predictions = await predictDiseases(symptoms, patientInfo);
-      setResults(predictions);
+      const prediction = await predictDiseases(symptoms, patientInfo);
+      setResults(prediction);
       addSymptomCheck({
         id: Date.now().toString(),
         patientId: activePatientId,
         date: new Date().toISOString(),
         symptoms,
-        predictions,
-      });
+        prediction,
+      } as any);
     } catch (err) {
       console.error(err);
       setError("Failed to analyze symptoms. Please try again.");
@@ -77,32 +84,37 @@ export default function SymptomChecker() {
   };
 
   const getUrgencyColor = (level: string) => {
-    switch (level) {
-      case "Low":
-        return "bg-green-100 text-green-800 border-green-200";
-      case "Moderate":
-        return "bg-yellow-100 text-yellow-800 border-yellow-200";
-      case "High":
-        return "bg-orange-100 text-orange-800 border-orange-200";
-      case "Critical":
-        return "bg-red-100 text-red-800 border-red-200";
-      default:
-        return "bg-slate-100 text-slate-800 border-slate-200";
-    }
+    const lower = level.toLowerCase();
+    if (lower.includes("routine") || lower.includes("low")) return "bg-green-100 text-green-800 border-green-200";
+    if (lower.includes("urgent") || lower.includes("moderate")) return "bg-orange-100 text-orange-800 border-orange-200";
+    if (lower.includes("immediate") || lower.includes("high") || lower.includes("critical")) return "bg-red-100 text-red-800 border-red-200";
+    return "bg-slate-100 text-slate-800 border-slate-200";
+  };
+  
+  const getRiskColor = (score: number) => {
+    if (score <= 30) return "text-green-600";
+    if (score <= 60) return "text-yellow-600";
+    return "text-red-600";
+  };
+  
+  const getRiskBgColor = (score: number) => {
+    if (score <= 30) return "bg-green-50 border-green-200";
+    if (score <= 60) return "bg-yellow-50 border-yellow-200";
+    return "bg-red-50 border-red-200";
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in duration-500">
+    <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-500">
       <div className="flex items-center gap-3 mb-8">
         <div className="bg-teal-100 p-3 rounded-xl text-teal-800">
-          <HeartPulse size={28} />
+          <Stethoscope size={28} />
         </div>
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            Clinical Analysis
+            Clinical Documentation Assistant
           </h1>
           <p className="text-slate-500 mt-1">
-            AI-assisted differential diagnosis and clinical recommendations.
+            Generate a structured differential checklist and SOAP documentation support.
           </p>
         </div>
       </div>
@@ -131,21 +143,14 @@ export default function SymptomChecker() {
                     setError("");
                   }}
                 >
-                  <option value="" disabled>
-                    Select a patient...
-                  </option>
+                  <option value="" disabled>Select a patient...</option>
                   {patients.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.mrn})
                     </option>
                   ))}
                 </select>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => navigate("/patients")}
-                >
+                <Button variant="outline" size="sm" className="shrink-0" onClick={() => navigate("/patients")}>
                   Add
                 </Button>
               </div>
@@ -166,11 +171,7 @@ export default function SymptomChecker() {
                 disabled={loading || !symptoms.trim() || !activePatientId}
                 className="h-14 rounded-xl px-8 shadow-sm bg-teal-700 hover:bg-teal-800 w-full sm:w-auto shrink-0"
               >
-                {loading ? (
-                  <Loader2 className="animate-spin" size={20} />
-                ) : (
-                  "Analyze"
-                )}
+                {loading ? <Loader2 className="animate-spin" size={20} /> : "Analyze"}
               </Button>
             </div>
             {error && (
@@ -188,92 +189,120 @@ export default function SymptomChecker() {
           <div className="relative">
             <div className="w-16 h-16 border-4 border-teal-100 rounded-full"></div>
             <div className="w-16 h-16 border-4 border-teal-700 rounded-full border-t-transparent animate-spin absolute top-0 left-0"></div>
-            <HeartPulse
-              className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-teal-700 animate-pulse"
-              size={24}
-            />
+            <HeartPulse className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-teal-700 animate-pulse" size={24} />
           </div>
           <p className="text-slate-500 font-medium animate-pulse">
-            Generating differential diagnosis...
+            Generating Differential Checklist...
           </p>
         </div>
       )}
 
       {results && (
-        <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
-              <ShieldAlert size={24} className="text-blue-700" />
-              Differential Diagnosis
-            </h2>
-            <span className="text-sm text-slate-500">
-              AI-Generated Insights
-            </span>
-          </div>
+        <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 pb-12">
+          
+          {/* Emergency Banner */}
+          {results.emergencyAlert && (
+            <div className="bg-red-600 text-white p-4 rounded-xl shadow-lg flex items-start gap-4 animate-in slide-in-from-top-4">
+              <AlertOctagon size={32} className="shrink-0 animate-pulse" />
+              <div>
+                <h3 className="text-xl font-bold">EMERGENCY ALERT</h3>
+                <p className="mt-1 opacity-90">
+                  The described presentation includes critical red flags. Immediate clinical intervention or escalation may be required.
+                </p>
+              </div>
+            </div>
+          )}
 
-          <div className="grid gap-6">
-            {results.map((result, index) => (
-              <Card
-                key={index}
-                className={`overflow-hidden border-l-4 shadow-sm ${
-                  result.urgencyLevel === "Critical"
-                    ? "border-l-red-500"
-                    : result.urgencyLevel === "High"
-                      ? "border-l-orange-500"
-                      : result.urgencyLevel === "Moderate"
-                        ? "border-l-yellow-500"
-                        : "border-l-green-500"
-                }`}
-              >
-                <CardHeader className="pb-3 flex flex-row items-start justify-between bg-slate-50/30">
-                  <div>
-                    <CardTitle className="text-xl text-slate-900">
-                      {result.disease}
-                    </CardTitle>
-                    <CardDescription className="mt-1 text-slate-700">
-                      {result.explanation}
-                    </CardDescription>
-                  </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold border uppercase tracking-wider ${getUrgencyColor(result.urgencyLevel)}`}
-                  >
-                    {result.urgencyLevel} Risk
-                  </span>
-                </CardHeader>
-                <CardContent className="pt-4 space-y-6">
-                  <div>
-                    <h4 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
-                      <CheckCircle2 size={18} className="text-teal-700" />
-                      Clinical Next Steps & Precautions
+          {/* Clinical Summary & Risk Score */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <Card className="md:col-span-2 shadow-sm border-slate-200/60">
+              <CardHeader className="pb-3 flex flex-row items-center gap-2">
+                <FileCheck className="text-teal-700" size={20} />
+                <CardTitle className="text-lg">Clinical Summary</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-slate-700 leading-relaxed">{results.clinicalSummary}</p>
+                {results.redFlags?.length > 0 && (
+                  <div className="mt-4 pt-4 border-t border-slate-100">
+                    <h4 className="text-sm font-semibold text-red-800 flex items-center gap-1.5 mb-2">
+                      <AlertTriangle size={16} /> Red Flags Identified
                     </h4>
-                    <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {result.precautions.map((precaution, i) => (
-                        <li
-                          key={i}
-                          className="flex items-start gap-2 text-sm text-slate-700 bg-slate-50 p-2 rounded-lg border border-slate-100"
-                        >
-                          <ChevronRight
-                            size={16}
-                            className="text-teal-600 shrink-0 mt-0.5"
-                          />
-                          <span>{precaution}</span>
-                        </li>
+                    <ul className="list-disc pl-5 space-y-1">
+                      {results.redFlags.map((flag, idx) => (
+                        <li key={idx} className="text-sm text-red-700">{flag}</li>
                       ))}
                     </ul>
                   </div>
+                )}
+              </CardContent>
+            </Card>
 
-                  <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 flex items-start gap-3">
-                    <AlertTriangle
-                      className="text-blue-700 shrink-0 mt-0.5"
-                      size={20}
-                    />
+            <Card className={`shadow-sm border ${getRiskBgColor(results.riskScore)}`}>
+              <CardHeader className="pb-3 items-center text-center">
+                <CardTitle className="text-lg text-slate-800">Risk Score</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col items-center justify-center pt-2">
+                <div className={`relative flex items-center justify-center w-32 h-32 rounded-full border-8 ${getRiskColor(results.riskScore)} border-current opacity-90`}>
+                  <span className={`text-4xl font-black ${getRiskColor(results.riskScore)}`}>
+                    {results.riskScore}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 text-center mt-4">Calculated Clinical Risk (0-100)</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="flex items-center justify-between mt-8">
+            <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <ShieldAlert size={28} className="text-blue-700" />
+              Differential Checklist (AI-Assisted)
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {results.differentialChecklist?.map((diff, index) => (
+              <Card key={index} className="shadow-sm border-slate-200/60 flex flex-col h-full">
+                <CardHeader className="bg-slate-50/50 pb-3">
+                  <div className="flex justify-between items-start gap-2">
+                    <CardTitle className="text-xl text-slate-900 leading-tight">
+                      <span className="text-slate-400 mr-2">#{index + 1}</span>
+                      {diff.condition}
+                    </CardTitle>
+                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wider shrink-0 ${getUrgencyColor(diff.urgency)}`}>
+                      {diff.urgency}
+                    </span>
+                  </div>
+                  <CardDescription className="font-medium text-slate-700 mt-1">
+                    Probability: <span className="text-slate-900 font-bold">{diff.probability}</span>
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-4 flex-1 flex flex-col gap-4">
+                  <div>
+                    <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Supporting Symptoms</h5>
+                    <div className="flex flex-wrap gap-1.5">
+                      {diff.supportingSymptoms?.map((sym, i) => (
+                        <span key={i} className="text-xs px-2 py-1 bg-green-50 text-green-700 border border-green-200 rounded-md">
+                          + {sym}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  {diff.arguingAgainst?.length > 0 && (
                     <div>
-                      <h4 className="font-semibold text-blue-900 text-sm mb-1">
-                        Specialist / Follow-up Recommendation
-                      </h4>
-                      <p className="text-sm text-blue-800 leading-relaxed">
-                        {result.doctorRecommendation}
-                      </p>
+                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Arguing Against</h5>
+                      <div className="flex flex-wrap gap-1.5">
+                        {diff.arguingAgainst?.map((sym, i) => (
+                          <span key={i} className="text-xs px-2 py-1 bg-gray-50 text-gray-600 border border-gray-200 rounded-md">
+                            - {sym}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-auto pt-4 border-t border-slate-100">
+                    <h5 className="text-xs font-bold text-blue-800 uppercase tracking-wider mb-2">Confirming Test</h5>
+                    <div className="text-sm px-3 py-2 bg-blue-50 text-blue-900 border border-blue-100 rounded-md inline-block flex items-center justify-between">
+                      {diff.confirmingTest}
                     </div>
                   </div>
                 </CardContent>
@@ -281,13 +310,132 @@ export default function SymptomChecker() {
             ))}
           </div>
 
-          <div className="bg-yellow-50 border border-yellow-200 p-4 rounded-xl flex items-start gap-3 text-sm text-yellow-800 shadow-sm">
-            <AlertTriangle className="shrink-0 mt-0.5" size={20} />
-            <p>
-              <strong>Clinical Disclaimer:</strong> MediSense Pro is a clinical
-              decision support tool powered by AI. It is not a substitute for
-              professional medical judgment. Always verify findings and follow
-              institutional protocols.
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+            <Card className="shadow-sm border-slate-200/60 h-full">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Activity size={18} className="text-purple-600" />
+                  Suggested Investigations
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-3">
+                  {results.suggestedInvestigations?.map((inv, idx) => (
+                    <li key={idx} className="flex flex-col gap-1 p-3 bg-slate-50 rounded-lg border border-slate-100">
+                      <div className="flex justify-between items-start">
+                        <span className="font-semibold text-slate-900">{inv.test}</span>
+                        <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full shrink-0 ml-2 ${inv.priority === 'High' ? 'bg-red-100 text-red-700' : inv.priority === 'Medium' ? 'bg-yellow-100 text-yellow-700' : 'bg-slate-200 text-slate-700'}`}>
+                          {inv.priority}
+                        </span>
+                      </div>
+                      <span className="text-xs text-slate-600 mt-1 block">{inv.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+
+            <div className="space-y-6 flex flex-col h-full">
+              <Card className="shadow-sm border-blue-200 bg-blue-50/30">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-lg flex items-center gap-2 text-blue-900">
+                    <Users size={18} className="text-blue-600" />
+                    Specialist Referral
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-slate-800 font-medium mb-4">
+                    Recommended: <span className="font-bold text-blue-700">{results.recommendedSpecialist || "None specified"}</span>
+                  </p>
+                  {results.recommendedSpecialist && (
+                    <Button onClick={() => navigate("/find-specialist", { state: { specialty: results.recommendedSpecialist }})} variant="default" className="w-full bg-blue-600 hover:bg-blue-700">
+                      <MapPin size={16} className="mr-2" /> Find Nearby Specialist
+                    </Button>
+                  )}
+                </CardContent>
+              </Card>
+
+              {results.prescriptionSuggestions?.length > 0 && (
+                <Card className="shadow-sm border-slate-200/60 flex-1">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Pill size={18} className="text-teal-600" />
+                      Prescription Suggestions
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3">
+                      {results.prescriptionSuggestions.map((med, idx) => (
+                        <div key={idx} className="p-3 bg-white border border-slate-200 rounded-lg shadow-sm">
+                          <div className="flex justify-between items-start mb-1">
+                            <span className="font-semibold text-teal-900">{med.genericName}</span>
+                            <span className="text-[10px] font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded uppercase tracking-wide">
+                              {med.duration}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-700 font-medium">{med.dosage} - {med.frequency}</p>
+                          {med.contraindications?.length > 0 && (
+                            <p className="text-[10px] text-red-600 mt-2 bg-red-50 p-1.5 rounded-md flex items-start">
+                              <AlertTriangle size={12} className="inline mr-1 mt-0.5 shrink-0" />
+                              <span className="font-semibold">Contraindications:</span> <span className="ml-1">{med.contraindications.join(", ")}</span>
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          </div>
+
+          {/* SOAP Note Collapsible */}
+          <Card className="shadow-sm border-slate-200/60 mt-6">
+            <CardHeader className="pb-3 cursor-pointer hover:bg-slate-50 transition-colors" onClick={() => setSoapExpanded(!soapExpanded)}>
+              <div className="flex justify-between items-center text-slate-800">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <FileCheck size={18} className="text-slate-600" />
+                  Generated SOAP Note
+                </CardTitle>
+                {soapExpanded ? <ChevronUp size={20} className="text-slate-400" /> : <ChevronDown size={20} className="text-slate-400" />}
+              </div>
+            </CardHeader>
+            {soapExpanded && (
+              <CardContent className="pt-4 border-t border-slate-100 animate-in slide-in-from-top-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                    <h4 className="font-bold text-slate-800 mb-2 border-b pb-1 flex items-center gap-2">Subjective</h4>
+                    <p className="text-sm text-slate-700 whitespace-pre-wrap">{results.soapNote?.Subjective}</p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                    <h4 className="font-bold text-slate-800 mb-2 border-b pb-1 flex items-center gap-2">Objective</h4>
+                    <p className="text-sm text-slate-700 whitespace-pre-wrap">{results.soapNote?.Objective}</p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                    <h4 className="font-bold text-slate-800 mb-2 border-b pb-1 flex items-center gap-2">Assessment</h4>
+                    <p className="text-sm text-slate-700 whitespace-pre-wrap">{results.soapNote?.Assessment}</p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                    <h4 className="font-bold text-slate-800 mb-2 border-b pb-1 flex items-center gap-2">Plan</h4>
+                    <p className="text-sm text-slate-700 whitespace-pre-wrap">{results.soapNote?.Plan}</p>
+                  </div>
+                </div>
+              </CardContent>
+            )}
+          </Card>
+
+          {/* Patient Education Note */}
+          <div className="bg-teal-50 border border-teal-100 p-4 rounded-xl mt-6 shadow-sm">
+            <h4 className="font-bold text-teal-800 mb-2 flex items-center gap-2">
+              <Activity size={16} /> Patient Education Note
+            </h4>
+            <p className="text-sm text-teal-900 leading-relaxed">{results.patientEducationNote}</p>
+          </div>
+
+          <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl flex items-start gap-3 text-sm text-slate-600 shadow-sm mt-8">
+            <AlertTriangle className="shrink-0 mt-0.5 text-slate-400" size={20} />
+            <p className="leading-relaxed text-slate-500">
+              <strong className="text-slate-700">Clinical Disclaimer:</strong> {results.disclaimer || "This is a documentation aid. Final clinical decision belongs to the treating physician."}
             </p>
           </div>
         </div>

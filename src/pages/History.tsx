@@ -87,23 +87,23 @@ export default function History() {
                     <p className="text-sm font-medium text-slate-500">
                       Top Differential
                     </p>
-                    {check.predictions.length > 0 ? (
+                    {check.prediction?.differentialChecklist && check.prediction.differentialChecklist.length > 0 ? (
                       <div className="flex items-center justify-between">
                         <span className="text-lg font-bold text-slate-900">
-                          {check.predictions[0].disease}
+                          {check.prediction.differentialChecklist[0].condition}
                         </span>
                         <span
                           className={`text-xs px-2.5 py-1 rounded-full font-medium border ${
-                            check.predictions[0].urgencyLevel === "Low"
+                            check.prediction.differentialChecklist[0].urgency === "Low"
                               ? "bg-green-50 text-green-800 border-green-200"
-                              : check.predictions[0].urgencyLevel === "Moderate"
+                              : check.prediction.differentialChecklist[0].urgency === "Moderate"
                                 ? "bg-yellow-50 text-yellow-800 border-yellow-200"
-                                : check.predictions[0].urgencyLevel === "High"
+                                : check.prediction.differentialChecklist[0].urgency === "High"
                                   ? "bg-orange-50 text-orange-800 border-orange-200"
                                   : "bg-red-50 text-red-800 border-red-200"
                           }`}
                         >
-                          {check.predictions[0].urgencyLevel}
+                          {check.prediction.differentialChecklist[0].urgency}
                         </span>
                       </div>
                     ) : (

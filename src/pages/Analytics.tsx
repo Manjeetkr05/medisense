@@ -28,8 +28,8 @@ export default function Analytics() {
   const riskData = useMemo(() => {
     const counts = { Low: 0, Moderate: 0, High: 0, Critical: 0 };
     symptomHistory.forEach((check) => {
-      if (check.predictions.length > 0) {
-        counts[check.predictions[0].urgencyLevel as keyof typeof counts]++;
+      if (check.prediction?.differentialChecklist && check.prediction.differentialChecklist.length > 0) {
+        counts[check.prediction.differentialChecklist[0].urgency as keyof typeof counts]++;
       }
     });
     return [
@@ -43,8 +43,8 @@ export default function Analytics() {
   const diseaseData = useMemo(() => {
     const counts: Record<string, number> = {};
     symptomHistory.forEach((check) => {
-      if (check.predictions.length > 0) {
-        const disease = check.predictions[0].disease;
+      if (check.prediction?.differentialChecklist && check.prediction.differentialChecklist.length > 0) {
+        const disease = check.prediction.differentialChecklist[0].condition;
         counts[disease] = (counts[disease] || 0) + 1;
       }
     });

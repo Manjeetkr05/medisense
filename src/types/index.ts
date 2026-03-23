@@ -1,76 +1,122 @@
-export interface Doctor {
-  id: string;
-  name: string;
-  email?: string;
-  specialty?: string;
-  role: 'admin' | 'doctor';
-  status: 'pending' | 'approved';
-}
-
 export interface Patient {
   id: string;
-  doctorId?: string;
+  mrn: string;
   name: string;
   age: number;
   gender: string;
-  mrn: string;
+  contact: string;
+  address: string;
+  bloodGroup: string;
+  medicalHistory: string;
+  doctorId: string;
   chiefComplaints?: string;
-  medicalHistory?: string;
   allergies?: string;
 }
 
-export interface PredictionResult {
-  disease: string;
-  explanation: string;
-  precautions: string[];
-  urgencyLevel: "Low" | "Moderate" | "High" | "Critical";
-  doctorRecommendation: string;
+export interface Vital {
+  id: string;
+  patientId: string;
+  doctorId?: string;
+  date: string;
+  bp: string;
+  hr: number;
+  temp: number;
+  spo2: number;
+  bloodSugar: number;
+  weight: number;
+}
+
+export interface Doctor {
+  id: string;
+  name: string;
+  email: string;
+  specialty: string;
+  uid?: string;
+  role?: "doctor" | "admin" | "patient";
+  status?: "pending" | "approved" | "rejected";
 }
 
 export interface SymptomCheck {
   id: string;
   patientId: string;
-  doctorId?: string;
+  doctorId: string;
   date: string;
   symptoms: string;
-  predictions: PredictionResult[];
+  prediction: PredictionResult;
+}
+
+export interface Investigation {
+  test: string;
+  reason: string;
+  priority: string;
+}
+
+export interface Differential {
+  condition: string;
+  probability: string;
+  supportingSymptoms: string[];
+  arguingAgainst: string[];
+  confirmingTest: string;
+  urgency: string;
+}
+
+export interface PrescriptionSuggestion {
+  genericName: string;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  contraindications: string[];
+}
+
+export interface SoapNote {
+  Subjective: string;
+  Objective: string;
+  Assessment: string;
+  Plan: string;
+}
+
+export interface PredictionResult {
+  emergencyAlert: boolean;
+  clinicalSummary: string;
+  differentialChecklist: Differential[];
+  riskScore: number;
+  redFlags: string[];
+  suggestedInvestigations: Investigation[];
+  recommendedSpecialist: string;
+  soapNote: SoapNote;
+  prescriptionSuggestions: PrescriptionSuggestion[];
+  patientEducationNote: string;
+  disclaimer: string;
 }
 
 export interface ChatMessage {
   id: string;
-  role: "user" | "model";
+  role: "user" | "assistant";
   content: string;
   timestamp: string;
 }
 
 export interface HealthTip {
   id: string;
+  title: string;
+  content: string;
+  category: "diet" | "exercise" | "general" | "mental";
   date: string;
-  tip: string;
 }
 
 export interface Report {
   id: string;
   patientId: string;
-  doctorId?: string;
+  doctorId: string;
   date: string;
-  content: string;
   diagnosis: string;
+  content: string;
 }
 
-export interface Prescription {
-  id: string;
-  patientId: string;
-  doctorId?: string;
-  date: string;
-  medications: string[];
-  instructions: string;
-  diagnosis?: string;
-}
 export interface AnalyzedReport {
   id: string;
   patientId: string;
-  doctorId?: string;
+  doctorId: string;
   fileName: string;
   uploadDate: string;
   extractedData: {
@@ -82,4 +128,15 @@ export interface AnalyzedReport {
   summary: string;
   insights: string;
   recommendations: string;
+}
+
+export interface Prescription {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  date: string;
+  medications: string[];
+  instructions?: string;
+  diagnosis?: string;
+  notes?: string;
 }

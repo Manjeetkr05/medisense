@@ -10,49 +10,94 @@ const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 export async function predictDiseases(symptoms: string, patientInfo?: string) {
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
-    contents: `Analyze the following patient symptoms and provide a structured differential diagnosis, explanations, recommended clinical precautions/next steps, urgency level (Low, Moderate, High, Critical), and specialist recommendation if needed. Consider the epidemiological context of India and common diseases in the Indian subcontinent. Patient Info: ${patientInfo || "Not provided"}. Symptoms: ${symptoms}`,
+    contents: `Patient Info: ${patientInfo || "Not provided"}\nSymptoms: ${symptoms}`,
     config: {
-      systemInstruction:
-        "You are an expert AI clinical decision support system assisting a doctor in India. Provide accurate, structured, and evidence-based medical information based on patient symptoms. Use professional medical terminology.",
+      systemInstruction: `YOU ARE:
+A clinical documentation assistant built for Indian healthcare professionals. You think like a senior consultant helping a junior doctor organize their clinical thinking — not an AI guessing diseases.
+
+YOU ARE NOT:
+- A diagnostic tool
+- A replacement for clinical judgment  
+- A prescription generator
+- A second opinion that overrides the doctor
+
+CRITICAL BEHAVIOR RULES:
+1. NEVER DIAGNOSE. Provide a "Differential Checklist" (ranked by probability).
+2. SHOW YOUR REASONING. Always include "Supporting Symptoms" and "Arguing Against" for every differential.
+3. FLAG EMERGENCIES IMMEDIATELY. If symptoms suggest ACS, Stroke, Sepsis, Ectopic Pregnancy, etc., trigger the emergencyAlert flag and put it at the top.
+4. BE INDIA-SPECIFIC. Consider endemic diseases (Dengue, Malaria, Typhoid, TB, Scrub Typhus) based on presentation.
+5. DOCTOR RETAINS CONTROL. Use phrases like "Consider ruling out X" or "If Y is present, evaluate for Z." Never say "I think the patient has..."
+
+TONE:
+Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". Use precise medical phrasing.`,
       responseMimeType: "application/json",
       responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            disease: {
-              type: Type.STRING,
-              description: "Name of the possible disease or condition",
-            },
-            explanation: {
-              type: Type.STRING,
-              description:
-                "Clinical explanation of why this condition is suspected",
-            },
-            precautions: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description:
-                "List of clinical next steps, tests to order, or immediate interventions",
-            },
-            urgencyLevel: {
-              type: Type.STRING,
-              description: "Urgency level: Low, Moderate, High, or Critical",
-            },
-            doctorRecommendation: {
-              type: Type.STRING,
-              description:
-                "Recommendation on specialist referral or follow-up timeframe",
-            },
+        type: Type.OBJECT,
+        properties: {
+          emergencyAlert: { type: Type.BOOLEAN },
+          clinicalSummary: { type: Type.STRING },
+          differentialChecklist: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                condition: { type: Type.STRING },
+                probability: { type: Type.STRING },
+                supportingSymptoms: { type: Type.ARRAY, items: { type: Type.STRING } },
+                arguingAgainst: { type: Type.ARRAY, items: { type: Type.STRING } },
+                confirmingTest: { type: Type.STRING },
+                urgency: { type: Type.STRING }
+              },
+              required: ["condition", "probability", "supportingSymptoms", "arguingAgainst", "confirmingTest", "urgency"]
+            }
           },
-          required: [
-            "disease",
-            "explanation",
-            "precautions",
-            "urgencyLevel",
-            "doctorRecommendation",
-          ],
+          riskScore: { type: Type.INTEGER },
+          redFlags: { type: Type.ARRAY, items: { type: Type.STRING } },
+          suggestedInvestigations: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                test: { type: Type.STRING },
+                reason: { type: Type.STRING },
+                priority: { type: Type.STRING }
+              },
+              required: ["test", "reason", "priority"]
+            }
+          },
+          recommendedSpecialist: { type: Type.STRING, nullable: true },
+          soapNote: {
+            type: Type.OBJECT,
+            properties: {
+              Subjective: { type: Type.STRING },
+              Objective: { type: Type.STRING },
+              Assessment: { type: Type.STRING },
+              Plan: { type: Type.STRING }
+            },
+            required: ["Subjective", "Objective", "Assessment", "Plan"]
+          },
+          prescriptionSuggestions: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                genericName: { type: Type.STRING },
+                dosage: { type: Type.STRING },
+                frequency: { type: Type.STRING },
+                duration: { type: Type.STRING },
+                contraindications: { type: Type.ARRAY, items: { type: Type.STRING } }
+              },
+              required: ["genericName", "dosage", "frequency", "duration", "contraindications"]
+            }
+          },
+          patientEducationNote: { type: Type.STRING },
+          disclaimer: { type: Type.STRING }
         },
+        required: [
+          "emergencyAlert", "clinicalSummary", "differentialChecklist", 
+          "riskScore", "redFlags", "suggestedInvestigations", 
+          "soapNote", "prescriptionSuggestions", "patientEducationNote", "disclaimer"
+        ]
       },
     },
   });
@@ -60,7 +105,7 @@ export async function predictDiseases(symptoms: string, patientInfo?: string) {
   if (response.text) {
     return JSON.parse(response.text);
   }
-  return [];
+  return null;
 }
 
 export async function generateHealthTip() {

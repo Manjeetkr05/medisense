@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useStore } from "../store/useStore";
 import { Button } from "../components/ui/button";
@@ -22,14 +22,21 @@ import {
   Pill,
   UploadCloud,
   AlertTriangle,
-  CheckCircle2
+  HeartPulse,
+  PlusCircle,
 } from "lucide-react";
 import { generateReport, generatePrescription, analyzeMedicalReport } from "../lib/gemini";
+import { Vital } from "../types";
+import { collection, query, onSnapshot, orderBy } from "firebase/firestore";
+import { db } from "../firebase";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 export default function PatientProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { doctor, patients, updatePatient, addReport, reports, symptomHistory, prescriptions, addPrescription, analyzedReports, addAnalyzedReport } = useStore();
+  const { doctor, patients, updatePatient, addReport, reports, symptomHistory, prescriptions, addPrescription, analyzedReports, addAnalyzedReport, addVital } = useStore();
   
   const patient = patients.find((p) => p.id === id);
   
@@ -48,8 +55,27 @@ export default function PatientProfile() {
   
   const [isAnalyzingFile, setIsAnalyzingFile] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"history" | "prescriptions" | "lab_reports">("history");
+  const [activeTab, setActiveTab] = useState<"history" | "prescriptions" | "lab_reports" | "vitals">("history");
   
+  // Vitals State
+  const [localVitals, setLocalVitals] = useState<Vital[]>([]);
+  const [savingVital, setSavingVital] = useState(false);
+  const [vitalForm, setVitalForm] = useState({
+    bpSys: "120", bpDia: "80", hr: 75, temp: 37.0, spo2: 98, bloodSugar: 100, weight: 70.0
+  });
+
+  useEffect(() => {
+    if (!patient) return;
+    const vitalsRef = collection(db, "patients", patient.id, "vitals");
+    const q = query(vitalsRef, orderBy("date", "desc"));
+    const unsub = onSnapshot(q, (snapshot) => {
+      const data: Vital[] = [];
+      snapshot.forEach(doc => data.push(doc.data() as Vital));
+      setLocalVitals(data);
+    });
+    return () => unsub();
+  }, [patient?.id]);
+
   if (!patient) {
     return <div className="p-8 text-center text-slate-500">Patient not found</div>;
   }
@@ -68,7 +94,7 @@ export default function PatientProfile() {
     setIsGenerating(true);
     try {
       const recentCheck = patientChecks[0];
-      const diagnosis = recentCheck ? recentCheck.predictions[0]?.disease : "Pending Evaluation";
+      const diagnosis = recentCheck ? recentCheck.prediction?.differentialChecklist?.[0]?.condition || "Pending Evaluation" : "Pending Evaluation";
       
       const reportContent = await generateReport({
         name: patient.name,
@@ -96,8 +122,9 @@ export default function PatientProfile() {
       patientId: patient.id,
       date: new Date().toISOString(),
       content: pendingReport.content,
-      diagnosis: pendingReport.diagnosis
-    });
+      diagnosis: pendingReport.diagnosis,
+      doctorId: ""
+    } as any);
     setPendingReport(null);
   };
 
@@ -105,7 +132,7 @@ export default function PatientProfile() {
     setIsGeneratingPrescription(true);
     try {
       const recentCheck = patientChecks[0];
-      const diagnosis = recentCheck ? recentCheck.predictions[0]?.disease : "Pending Evaluation";
+      const diagnosis = recentCheck ? recentCheck.prediction?.differentialChecklist?.[0]?.condition || "Pending Evaluation" : "Pending Evaluation";
       
       const prescriptionData = await generatePrescription({
         name: patient.name,
@@ -135,9 +162,152 @@ export default function PatientProfile() {
       date: new Date().toISOString(),
       medications: pendingPrescription.medications,
       instructions: pendingPrescription.instructions,
-      diagnosis: pendingPrescription.diagnosis
-    });
+      diagnosis: pendingPrescription.diagnosis,
+      notes: "",
+      doctorId: ""
+    } as any);
     setPendingPrescription(null);
+  };
+
+  const handleSaveVital = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingVital(true);
+    try {
+      const newVital: Vital = {
+        id: Date.now().toString(),
+        patientId: patient.id,
+        date: new Date().toISOString(),
+        bp: `${vitalForm.bpSys}/${vitalForm.bpDia}`,
+        hr: Number(vitalForm.hr),
+        temp: Number(vitalForm.temp),
+        spo2: Number(vitalForm.spo2),
+        bloodSugar: Number(vitalForm.bloodSugar),
+        weight: Number(vitalForm.weight)
+      };
+      await addVital(newVital);
+      setVitalForm({ bpSys: "120", bpDia: "80", hr: 75, temp: 37.0, spo2: 98, bloodSugar: 100, weight: 70.0 });
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSavingVital(false);
+    }
+  };
+
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
+    
+    doc.setFontSize(22);
+    doc.setTextColor(15, 118, 110);
+    doc.text("MediSense Pro - Comprehensive Clinical Report", 14, 22);
+    
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Patient: ${patient.name} (MRN: ${patient.mrn})`, 14, 32);
+    doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 14, 38);
+    doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, 44);
+    
+    doc.setFontSize(14);
+    doc.setTextColor(15, 118, 110);
+    doc.text("Clinical History", 14, 54);
+    doc.setFontSize(11);
+    doc.setTextColor(0,0,0);
+    doc.text(`Chief Complaints: ${patient.chiefComplaints || 'None'}`, 14, 62);
+    doc.text(`Medical History: ${patient.medicalHistory || 'None'}`, 14, 68);
+    doc.text(`Allergies: ${patient.allergies || 'None'}`, 14, 74);
+    
+    let currentY = 84;
+    
+    if (localVitals.length > 0) {
+      doc.setFontSize(14);
+      doc.setTextColor(15, 118, 110);
+      doc.text("Recent Vitals", 14, currentY);
+      currentY += 5;
+      
+      const vitalsData = localVitals.slice(0, 5).map(v => [
+        new Date(v.date).toLocaleDateString(),
+        v.bp,
+        v.hr.toString(),
+        v.temp.toString(),
+        v.spo2.toString(),
+        v.bloodSugar.toString(),
+        v.weight.toString()
+      ]);
+      
+      autoTable(doc, {
+        startY: currentY,
+        head: [['Date', 'BP', 'HR', 'Temp(°C)', 'SpO2(%)', 'Sugar', 'Weight(kg)']],
+        body: vitalsData,
+        theme: 'striped',
+        headStyles: { fillColor: [15, 118, 110] }
+      });
+      currentY = (doc as any).lastAutoTable.finalY + 15;
+    }
+    
+    const latestCheck = patientChecks[0];
+    if (latestCheck && latestCheck.prediction) {
+      if (currentY > 250) { doc.addPage(); currentY = 20; }
+      
+      doc.setFontSize(14);
+      doc.setTextColor(15, 118, 110);
+      doc.text("Latest AI Clinical Analysis", 14, currentY);
+      currentY += 8;
+      
+      doc.setFontSize(11);
+      doc.setTextColor(0,0,0);
+      const splitSummary = doc.splitTextToSize(`Summary: ${latestCheck.prediction.clinicalSummary || 'N/A'}`, 180);
+      doc.text(splitSummary, 14, currentY);
+      currentY += splitSummary.length * 5 + 5;
+      
+      const soap = latestCheck.prediction.soapNote;
+      if (soap && soap.Subjective) {
+         const soapData = [
+           ['Subjective', soap.Subjective],
+           ['Objective', soap.Objective],
+           ['Assessment', soap.Assessment],
+           ['Plan', soap.Plan]
+         ];
+         autoTable(doc, {
+           startY: currentY,
+           body: soapData,
+           theme: 'grid',
+           columnStyles: { 0: { fontStyle: 'bold', cellWidth: 30 } }
+         });
+         currentY = (doc as any).lastAutoTable.finalY + 15;
+      }
+    }
+    
+    const latestPrescription = patientPrescriptions[0];
+    if (latestPrescription) {
+      if (currentY > 250) { doc.addPage(); currentY = 20; }
+      
+      doc.setFontSize(14);
+      doc.setTextColor(15, 118, 110);
+      doc.text("Latest Prescription", 14, currentY);
+      currentY += 8;
+      
+      doc.setFontSize(11);
+      doc.setTextColor(0,0,0);
+      doc.text(`Diagnosis: ${latestPrescription.diagnosis}`, 14, currentY);
+      currentY += 8;
+      
+      const medsData = latestPrescription.medications.map((m: string) => [m]);
+      autoTable(doc, {
+        startY: currentY,
+        head: [['Medications']],
+        body: medsData,
+        theme: 'plain',
+      });
+      currentY = (doc as any).lastAutoTable.finalY + 5;
+      
+      const splitInstructions = doc.splitTextToSize(`Instructions: ${latestPrescription.instructions}`, 180);
+      doc.text(splitInstructions, 14, currentY);
+    }
+    
+    doc.setFontSize(9);
+    doc.setTextColor(150, 150, 150);
+    doc.text("Generated by MediSense Pro. This is a documentation aid, not a final clinical decision.", 14, 285);
+    
+    doc.save(`MediSense_Report_${patient.name.replace(/\s+/g, '_')}.pdf`);
   };
 
   const handlePrintPrescription = (prescriptionId: string) => {
@@ -152,7 +322,6 @@ export default function PatientProfile() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Size check (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
       setUploadError("File size exceeds 5MB limit.");
       return;
@@ -184,11 +353,11 @@ export default function PatientProfile() {
         extractedData: analyzedData.extractedData,
         summary: analyzedData.summary,
         insights: analyzedData.insights,
-        recommendations: analyzedData.recommendations
+        recommendations: analyzedData.recommendations,
+        doctorId: ""
       };
 
-      await addAnalyzedReport(newAnalyzedReport);
-      // Switch to the lab reports tab to see the new upload
+      await addAnalyzedReport(newAnalyzedReport as any);
       setActiveTab("lab_reports");
       
     } catch (error: any) {
@@ -196,12 +365,40 @@ export default function PatientProfile() {
       setUploadError(error.message || "Failed to analyze report.");
     } finally {
       setIsAnalyzingFile(false);
-      // Reset file input so same file can be uploaded again if needed
       e.target.value = '';
     }
   };
 
   const prescriptionToPrint = prescriptions.find(p => p.id === printingPrescriptionId);
+
+  // Vitals helper functions
+  const checkAbnormal = (type: string, value: number, bp?: string) => {
+    if (type === "bp" && bp) {
+      const [sys, dia] = bp.split("/").map(Number);
+      return sys > 140 || sys < 90 || dia > 90 || dia < 60;
+    }
+    switch (type) {
+      case "hr": return value > 100 || value < 60;
+      case "temp": return value > 37.5 || value < 36.0;
+      case "spo2": return value < 95;
+      case "bloodSugar": return value > 140 || value < 70;
+      default: return false;
+    }
+  };
+
+  // Recharts data processing
+  const chartData = [...localVitals]
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    .slice(-5)
+    .map(v => ({
+      date: new Date(v.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      HR: v.hr,
+      SpO2: v.spo2,
+      Temp: v.temp,
+      Sugar: v.bloodSugar,
+      sys: Number(v.bp.split('/')[0]) || 120,
+      dia: Number(v.bp.split('/')[1]) || 80
+    }));
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -309,11 +506,18 @@ export default function PatientProfile() {
                 {isGeneratingPrescription ? "Generating..." : "Generate Prescription"}
               </Button>
               <Button 
-                onClick={() => navigate("/symptom-checker")}
+                onClick={() => navigate("/symptom-checker", { state: { initialSymptoms: patient.chiefComplaints }})}
                 className="w-full justify-start bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200"
               >
                 <Stethoscope className="mr-2 h-4 w-4" />
                 New Clinical Analysis
+              </Button>
+              <Button 
+                onClick={handleExportPDF}
+                className="w-full justify-start mt-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+              >
+                <FileText className="mr-2 h-4 w-4" />
+                Export Complete PDF
               </Button>
             </CardContent>
           </Card>
@@ -322,10 +526,10 @@ export default function PatientProfile() {
         {/* Main Content Area */}
         <div className="w-full md:w-2/3 space-y-6">
           {/* Custom Tabs Navigation */}
-          <div className="flex space-x-2 border-b border-slate-200">
+          <div className="flex space-x-2 border-b border-slate-200 overflow-x-auto">
             <button
               onClick={() => setActiveTab("history")}
-              className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+              className={`px-4 py-2 text-sm font-medium transition-colors relative whitespace-nowrap ${
                 activeTab === "history"
                   ? "text-teal-700"
                   : "text-slate-500 hover:text-slate-700"
@@ -338,7 +542,7 @@ export default function PatientProfile() {
             </button>
             <button
               onClick={() => setActiveTab("prescriptions")}
-              className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+              className={`px-4 py-2 text-sm font-medium transition-colors relative whitespace-nowrap ${
                 activeTab === "prescriptions"
                   ? "text-emerald-700"
                   : "text-slate-500 hover:text-slate-700"
@@ -351,7 +555,7 @@ export default function PatientProfile() {
             </button>
             <button
               onClick={() => setActiveTab("lab_reports")}
-              className={`px-4 py-2 text-sm font-medium transition-colors relative ${
+              className={`px-4 py-2 text-sm font-medium transition-colors relative whitespace-nowrap ${
                 activeTab === "lab_reports"
                   ? "text-indigo-700"
                   : "text-slate-500 hover:text-slate-700"
@@ -360,6 +564,19 @@ export default function PatientProfile() {
               Lab Reports
               {activeTab === "lab_reports" && (
                 <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-t-full" />
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab("vitals")}
+              className={`px-4 py-2 text-sm font-medium transition-colors relative whitespace-nowrap ${
+                activeTab === "vitals"
+                  ? "text-rose-700"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <span className="flex items-center gap-1.5"><HeartPulse size={16}/> Vitals</span>
+              {activeTab === "vitals" && (
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-rose-600 rounded-t-full" />
               )}
             </button>
           </div>
@@ -508,7 +725,6 @@ export default function PatientProfile() {
           {/* LAB REPORTS TAB */}
           {activeTab === "lab_reports" && (
             <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
-              {/* Upload Section */}
               <Card className="shadow-sm border-indigo-200/60 bg-indigo-50/20">
                 <CardContent className="pt-6">
                   <div className="flex flex-col items-center justify-center border-2 border-dashed border-indigo-200 rounded-xl p-8 bg-white transition-colors hover:bg-slate-50 relative">
@@ -553,7 +769,6 @@ export default function PatientProfile() {
                 </CardContent>
               </Card>
 
-               {/* Render Analyzed Reports */}
                {patientAnalyzedReports.length === 0 ? (
                 <div className="text-center py-12 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
                   <Activity className="mx-auto h-8 w-8 text-slate-300 mb-3" />
@@ -578,7 +793,6 @@ export default function PatientProfile() {
                           </div>
                         </CardHeader>
                         <CardContent className="pt-5 space-y-6">
-                           {/* Summary */}
                            <div>
                              <h4 className="text-sm font-semibold text-slate-900 mb-2 uppercase tracking-wide">AI Summary</h4>
                              <p className="text-slate-700 bg-indigo-50/50 p-4 border border-indigo-100 rounded-lg text-sm leading-relaxed">
@@ -586,7 +800,6 @@ export default function PatientProfile() {
                              </p>
                            </div>
 
-                           {/* Key Findings (Abnormal Values) */}
                            {report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0 && (
                              <div>
                                <h4 className="text-sm font-semibold text-red-800 mb-2 uppercase tracking-wide flex items-center gap-1.5">
@@ -604,7 +817,6 @@ export default function PatientProfile() {
                              </div>
                            )}
 
-                           {/* Insights & Recommendations Grid */}
                            <div className="grid md:grid-cols-2 gap-4">
                               <div className="bg-amber-50/50 p-4 border border-amber-100 rounded-lg">
                                 <h4 className="text-sm font-semibold text-amber-900 mb-2 uppercase tracking-wide">Clinical Insights</h4>
@@ -620,7 +832,6 @@ export default function PatientProfile() {
                               </div>
                            </div>
 
-                           {/* Detailed Test Results Table */}
                            <div>
                              <h4 className="text-sm font-semibold text-slate-900 mb-3 uppercase tracking-wide">Extracted Value Data</h4>
                              <div className="border border-slate-200 rounded-lg overflow-hidden">
@@ -636,8 +847,6 @@ export default function PatientProfile() {
                                     {report.extractedData.testNames.map((testName, idx) => {
                                       const result = report.extractedData.results[testName] || "-";
                                       const range = report.extractedData.referenceRanges[testName] || "-";
-                                      // Simple rudimentary check to see if it was flagged as abnormal in the array
-                                      // A more sophisticated check would parse numbers, but this focuses on UX
                                       const isOftenAbnormal = report.extractedData.abnormalValues.some(abn => abn.toLowerCase().includes(testName.toLowerCase()));
                                       
                                       return (
@@ -663,6 +872,129 @@ export default function PatientProfile() {
               )}
             </div>
           )}
+
+          {/* VITALS TAB */}
+          {activeTab === "vitals" && (
+            <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+              
+              {/* Add Vital Form */}
+              <Card className="shadow-sm border-rose-200/60 bg-white">
+                <CardHeader className="bg-rose-50/50 pb-4 border-b border-rose-100">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg flex items-center gap-2 text-rose-900">
+                      <PlusCircle size={20} className="text-rose-600" />
+                      Log New Vitals
+                    </CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-5">
+                  <form onSubmit={handleSaveVital} className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 uppercase">BP (Sys/Dia)</label>
+                      <div className="flex items-center gap-1 mt-1">
+                        <Input value={vitalForm.bpSys} onChange={(e) => setVitalForm({...vitalForm, bpSys: e.target.value})} className="h-9 px-2 text-center" placeholder="120" />
+                        <span className="text-slate-400">/</span>
+                        <Input value={vitalForm.bpDia} onChange={(e) => setVitalForm({...vitalForm, bpDia: e.target.value})} className="h-9 px-2 text-center" placeholder="80" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 uppercase">Heart Rate</label>
+                      <Input type="number" value={vitalForm.hr} onChange={(e) => setVitalForm({...vitalForm, hr: e.target.value as any})} className="h-9 mt-1" placeholder="bpm" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 uppercase">Temp (°C)</label>
+                      <Input type="number" step="0.1" value={vitalForm.temp} onChange={(e) => setVitalForm({...vitalForm, temp: e.target.value as any})} className="h-9 mt-1" placeholder="°C" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 uppercase">SpO2 (%)</label>
+                      <Input type="number" value={vitalForm.spo2} onChange={(e) => setVitalForm({...vitalForm, spo2: e.target.value as any})} className="h-9 mt-1" placeholder="%" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 uppercase">Sugar (mg/dL)</label>
+                      <Input type="number" value={vitalForm.bloodSugar} onChange={(e) => setVitalForm({...vitalForm, bloodSugar: e.target.value as any})} className="h-9 mt-1" placeholder="mg/dL" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600 uppercase">Weight (kg)</label>
+                      <Input type="number" step="0.1" value={vitalForm.weight} onChange={(e) => setVitalForm({...vitalForm, weight: e.target.value as any})} className="h-9 mt-1" placeholder="kg" />
+                    </div>
+                    <div className="col-span-2 flex items-end">
+                      <Button type="submit" disabled={savingVital} className="w-full bg-rose-600 hover:bg-rose-700 h-9">
+                        {savingVital ? <Loader2 className="animate-spin h-4 w-4 mr-2" /> : <Save className="h-4 w-4 mr-2" />} Save Vitals
+                      </Button>
+                    </div>
+                  </form>
+                </CardContent>
+              </Card>
+
+              {/* Vitals Trend Chart (Last 5 visits) */}
+              {localVitals.length > 0 && (
+                <Card className="shadow-sm border-slate-200/60 p-4">
+                  <h3 className="text-md font-bold text-slate-800 mb-4 flex items-center gap-2">
+                     <Activity size={18} className="text-purple-600" /> Trend Analysis (Last 5 Visits)
+                  </h3>
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="date" tick={{fontSize: 12}} />
+                        <YAxis tick={{fontSize: 12}} />
+                        <Tooltip />
+                        <Legend wrapperStyle={{fontSize: 12}} />
+                        <Line type="monotone" dataKey="sys" stroke="#ef4444" strokeWidth={2} name="BP Sys" />
+                        <Line type="monotone" dataKey="dia" stroke="#f97316" strokeWidth={2} name="BP Dia" />
+                        <Line type="monotone" dataKey="HR" stroke="#8b5cf6" strokeWidth={2} name="Heart Rate" />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </Card>
+              )}
+
+              {/* Timeline Table */}
+              <Card className="shadow-sm border-slate-200/60 overflow-hidden">
+                <CardHeader className="bg-slate-50/50 pb-4 border-b border-slate-100">
+                  <CardTitle className="text-lg text-slate-800">Vitals History</CardTitle>
+                </CardHeader>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-50 text-slate-600">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Date & Time</th>
+                        <th className="px-4 py-3 font-medium">BP</th>
+                        <th className="px-4 py-3 font-medium">HR</th>
+                        <th className="px-4 py-3 font-medium">Temp</th>
+                        <th className="px-4 py-3 font-medium">SpO2</th>
+                        <th className="px-4 py-3 font-medium">Sugar</th>
+                        <th className="px-4 py-3 font-medium">Weight</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {localVitals.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                            No vitals recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        localVitals.map((v) => (
+                          <tr key={v.id} className="hover:bg-slate-50/50">
+                            <td className="px-4 py-3 text-slate-700">{new Date(v.date).toLocaleString(undefined, {dateStyle: 'short', timeStyle: 'short'})}</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('bp', 0, v.bp) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.bp}</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('hr', v.hr) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.hr}</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('temp', v.temp) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.temp} °C</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('spo2', v.spo2) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.spo2} %</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('bloodSugar', v.bloodSugar) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.bloodSugar}</td>
+                            <td className="px-4 py-3 text-slate-700">{v.weight} kg</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+
+            </div>
+          )}
+
         </div>
       </div>
 

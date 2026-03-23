@@ -1,0 +1,16 @@
+﻿src/pages/Analytics.tsx(31,17): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/Analytics.tsx(32,22): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/Analytics.tsx(46,17): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/Analytics.tsx(47,31): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/Chatbot.tsx(52,9): error TS2322: Type '"model"' is not assignable to type '"user" | "assistant"'.
+src/pages/Chatbot.tsx(60,9): error TS2322: Type '"model"' is not assignable to type '"user" | "assistant"'.
+src/pages/Dashboard.tsx(47,13): error TS2353: Object literal may only specify known properties, and 'tip' does not exist in type 'HealthTip'.
+src/pages/Dashboard.tsx(140,29): error TS2339: Property 'tip' does not exist on type 'HealthTip'.
+src/pages/History.tsx(90,28): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/History.tsx(93,34): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/History.tsx(97,35): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/History.tsx(99,39): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/History.tsx(101,41): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/History.tsx(106,34): error TS2551: Property 'predictions' does not exist on type 'SymptomCheck'. Did you mean 'prediction'?
+src/pages/Patients.tsx(40,16): error TS2345: Argument of type '{ id: string; name: string; age: number; gender: string; mrn: string; }' is not assignable to parameter of type 'Patient'.
+  Type '{ id: string; name: string; age: number; gender: string; mrn: string; }' is missing the following properties from type 'Patient': contact, address, bloodGroup, medicalHistory, doctorId

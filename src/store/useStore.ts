@@ -9,9 +9,10 @@ import {
   Report,
   Prescription,
   AnalyzedReport,
+  Vital
 } from "../types";
-import { db, auth, handleFirestoreError, OperationType } from "../firebase";
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs } from "firebase/firestore";
+import { db, handleFirestoreError, OperationType } from "../firebase";
+import { doc, setDoc, updateDoc } from "firebase/firestore";
 
 interface AppState {
   doctor: Doctor | null;
@@ -23,6 +24,7 @@ interface AppState {
   reports: Report[];
   prescriptions: Prescription[];
   analyzedReports: AnalyzedReport[];
+  vitals: Vital[];
   isAuthReady: boolean;
   setAuthReady: (ready: boolean) => void;
   login: (doctor: Doctor) => void;
@@ -32,6 +34,7 @@ interface AppState {
   setPrescriptions: (prescriptions: Prescription[]) => void;
   setAnalyzedReports: (analyzedReports: AnalyzedReport[]) => void;
   setSymptomHistory: (history: SymptomCheck[]) => void;
+  setVitals: (vitals: Vital[]) => void;
   addPatient: (patient: Patient) => Promise<void>;
   updatePatient: (id: string, updates: Partial<Patient>) => Promise<void>;
   setActivePatient: (id: string | null) => void;
@@ -42,6 +45,7 @@ interface AppState {
   addReport: (report: Report) => Promise<void>;
   addPrescription: (prescription: Prescription) => Promise<void>;
   addAnalyzedReport: (report: AnalyzedReport) => Promise<void>;
+  addVital: (vital: Vital) => Promise<void>;
 }
 
 export const useStore = create<AppState>()(
@@ -56,6 +60,7 @@ export const useStore = create<AppState>()(
       reports: [],
       prescriptions: [],
       analyzedReports: [],
+      vitals: [],
       isAuthReady: false,
       setAuthReady: (ready) => set({ isAuthReady: ready }),
       login: (doctor) => set({ doctor }),
@@ -69,6 +74,7 @@ export const useStore = create<AppState>()(
           reports: [],
           prescriptions: [],
           analyzedReports: [],
+          vitals: [],
           patients: [],
         }),
       setPatients: (patients) => set({ patients }),
@@ -76,6 +82,7 @@ export const useStore = create<AppState>()(
       setPrescriptions: (prescriptions) => set({ prescriptions }),
       setAnalyzedReports: (analyzedReports) => set({ analyzedReports }),
       setSymptomHistory: (symptomHistory) => set({ symptomHistory }),
+      setVitals: (vitals) => set({ vitals }),
       addPatient: async (patient) => {
         const doctorId = get().doctor?.id;
         if (!doctorId) return;
@@ -172,6 +179,19 @@ export const useStore = create<AppState>()(
           await setDoc(doc(db, "reports", report.id), reportPayload);
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "reports");
+        }
+      },
+      addVital: async (vital) => {
+        const doctorId = get().doctor?.id;
+        if (!doctorId) return;
+        
+        const newVital = { ...vital, doctorId };
+        set((state) => ({ vitals: [newVital, ...state.vitals] }));
+        
+        try {
+          await setDoc(doc(db, "patients", newVital.patientId, "vitals", newVital.id), newVital);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.CREATE, "vitals");
         }
       },
     }),

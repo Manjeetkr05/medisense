@@ -44,7 +44,9 @@ export default function Dashboard() {
           addHealthTip({
             id: Date.now().toString(),
             date: new Date().toISOString(),
-            tip,
+            title: "Daily Insight",
+            content: tip,
+            category: "general"
           });
         } catch (error) {
           console.error("Failed to fetch tip", error);
@@ -93,11 +95,10 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-slate-800">
               <Activity className="text-teal-700" size={20} />
-              Quick Clinical Analysis
+              Clinical Documentation Assistant
             </CardTitle>
             <CardDescription>
-              Enter patient symptoms to get instant AI-powered differential
-              diagnosis.
+              Generate a structured differential checklist and SOAP documentation support.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -138,7 +139,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <p className="text-teal-50 leading-relaxed font-medium">
-                {latestTip?.tip ||
+                {latestTip?.content ||
                   "Ensure to review patient allergies before prescribing new medications."}
               </p>
             )}
@@ -185,32 +186,28 @@ export default function Dashboard() {
                   </span>
                 </div>
 
-                {recentCheck.predictions.length > 0 && (
-                  <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                {(recentCheck.prediction || (recentCheck as any).predictions?.length > 0) && (
+                  <div className={`p-4 rounded-xl border ${recentCheck.prediction?.emergencyAlert ? 'bg-red-50/50 border-red-200' : 'bg-blue-50/50 border-blue-100'}`}>
                     <div className="flex items-center gap-2 mb-2">
-                      <ShieldAlert size={16} className="text-blue-700" />
-                      <p className="text-sm font-semibold text-blue-900">
-                        Top Differential
+                      <ShieldAlert size={16} className={recentCheck.prediction?.emergencyAlert ? 'text-red-700' : 'text-blue-700'} />
+                      <p className={`text-sm font-semibold ${recentCheck.prediction?.emergencyAlert ? 'text-red-900' : 'text-blue-900'}`}>
+                        {recentCheck.prediction?.emergencyAlert ? 'Emergency Alert' : 'Top Differential (AI-Assisted)'}
                       </p>
                     </div>
                     <p className="text-lg font-bold text-slate-900">
-                      {recentCheck.predictions[0].disease}
+                      {recentCheck.prediction 
+                        ? recentCheck.prediction.differentialChecklist[0]?.condition
+                        : (recentCheck as any).predictions[0]?.disease}
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       <span
                         className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-                          recentCheck.predictions[0].urgencyLevel === "Low"
-                            ? "bg-green-100 text-green-800"
-                            : recentCheck.predictions[0].urgencyLevel ===
-                                "Moderate"
-                              ? "bg-yellow-100 text-yellow-800"
-                              : recentCheck.predictions[0].urgencyLevel ===
-                                  "High"
-                                ? "bg-orange-100 text-orange-800"
-                                : "bg-red-100 text-red-800"
+                          (recentCheck.prediction?.riskScore || 0) > 60 || (recentCheck as any).predictions?.[0]?.urgencyLevel === "High" || (recentCheck as any).predictions?.[0]?.urgencyLevel === "Critical"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-blue-100 text-blue-800"
                         }`}
                       >
-                        {recentCheck.predictions[0].urgencyLevel} Risk
+                        {recentCheck.prediction ? `Risk Score: ${recentCheck.prediction.riskScore}` : `${(recentCheck as any).predictions[0]?.urgencyLevel} Risk`}
                       </span>
                     </div>
                   </div>
@@ -250,14 +247,11 @@ export default function Dashboard() {
                 </span>
               </div>
               <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex flex-col items-center justify-center text-center">
-                <span className="text-3xl font-bold text-blue-700 mb-1">
+                <span className="text-3xl font-bold text-red-600 mb-1">
                   {
                     symptomHistory.filter((h) =>
-                      h.predictions.some(
-                        (p) =>
-                          p.urgencyLevel === "High" ||
-                          p.urgencyLevel === "Critical",
-                      ),
+                       (h.prediction && h.prediction.riskScore > 60) || 
+                       ((h as any).predictions?.some((p: any) => p.urgencyLevel === "High" || p.urgencyLevel === "Critical"))
                     ).length
                   }
                 </span>

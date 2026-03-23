@@ -49,7 +49,7 @@ export default function Chatbot() {
 
       addChatMessage({
         id: (Date.now() + 1).toString(),
-        role: "model",
+        role: "assistant",
         content: result.text,
         timestamp: new Date().toISOString(),
       });
@@ -57,7 +57,7 @@ export default function Chatbot() {
       console.error("Chat error:", error);
       addChatMessage({
         id: (Date.now() + 1).toString(),
-        role: "model",
+        role: "assistant",
         content:
           "I'm sorry, I encountered an error processing your request. Please try again.",
         timestamp: new Date().toISOString(),
