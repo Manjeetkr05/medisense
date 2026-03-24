@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediSense Pro — Complete Project Report</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; color: #1e293b; line-height: 1.7; padding: 50px; max-width: 900px; margin: 0 auto; }
+        .cover { text-align: center; padding: 60px 0 40px; border-bottom: 3px solid #2563eb; margin-bottom: 40px; }
+        .cover h1 { font-size: 2.2em; color: #1e3a8a; margin-bottom: 8px; }
+        .cover .subtitle { font-size: 1.1em; color: #64748b; margin-bottom: 20px; }
+        .cover .meta { font-size: 0.9em; color: #94a3b8; }
+        .sdg-badge { display: inline-block; background: #16a34a; color: #fff; padding: 6px 16px; border-radius: 20px; font-size: 0.85em; font-weight: 600; margin-top: 15px; }
+        h2 { font-size: 1.4em; color: #1e40af; margin-top: 40px; padding-bottom: 6px; border-bottom: 2px solid #dbeafe; }
+        h3 { font-size: 1.1em; color: #334155; margin-top: 20px; }
+        ul { padding-left: 22px; margin-top: 8px; }
+        li { margin-bottom: 8px; }
+        .tech-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        .tech-table th, .tech-table td { border: 1px solid #e2e8f0; padding: 10px 14px; text-align: left; font-size: 0.92em; }
+        .tech-table th { background: #f1f5f9; font-weight: 600; color: #475569; }
+        .feature-num { display: inline-block; width: 28px; height: 28px; background: #2563eb; color: #fff; border-radius: 50%; text-align: center; line-height: 28px; font-size: 0.8em; font-weight: 700; margin-right: 8px; }
+        .file-ref { background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-family: monospace; font-size: 0.85em; color: #6366f1; }
+        .footer { margin-top: 60px; text-align: center; font-size: 0.85em; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 20px; }
+        @media print { body { padding: 30px; font-size: 11pt; } .cover { padding: 30px 0 20px; } h2 { page-break-before: auto; } }
+    </style>
+</head>
+<body>
+
+<div class="cover">
+    <h1>🏥 MediSense Pro</h1>
+    <div class="subtitle">AI-Powered Clinical Decision Support Platform</div>
+    <div class="meta">Built for Indian Doctors • React + Firebase + Google Gemini AI</div>
+    <div class="sdg-badge">🌍 Aligned with UN SDG 3: Good Health & Well-Being</div>
+</div>
+
+<!-- ======== TECH STACK ======== -->
+<h2>Technology Stack</h2>
+<table class="tech-table">
+    <tr><th>Layer</th><th>Technology</th><th>Purpose</th></tr>
+    <tr><td>Frontend</td><td>React + TypeScript + Vite</td><td>Component-based UI with type safety</td></tr>
+    <tr><td>Styling</td><td>Tailwind CSS (Glassmorphism)</td><td>Modern, responsive design system</td></tr>
+    <tr><td>Authentication</td><td>Firebase Auth</td><td>Google Sign-In & Email/Password for doctors</td></tr>
+    <tr><td>Database</td><td>Cloud Firestore</td><td>Real-time NoSQL document database</td></tr>
+    <tr><td>AI Engine</td><td>Google Gemini 2.5 Flash API</td><td>Clinical analysis, report generation, chatbot</td></tr>
+    <tr><td>State Management</td><td>Zustand</td><td>Lightweight global state with persistence</td></tr>
+    <tr><td>Icons</td><td>Lucide React</td><td>Medical-grade icon library</td></tr>
+    <tr><td>Document Parsing</td><td>Mammoth.js</td><td>Extract text from uploaded DOCX/DOC files</td></tr>
+    <tr><td>Hosting</td><td>Firebase Hosting</td><td>Production deployment</td></tr>
+</table>
+
+<!-- ======== FEATURE 1 ======== -->
+<h2><span class="feature-num">1</span> Authentication & Role-Based Access</h2>
+<p><span class="file-ref">Login.tsx</span> · <span class="file-ref">AdminPanel.tsx</span></p>
+<h3>Doctor Login</h3>
+<ul>
+    <li><strong>Google Sign-In</strong>: One-click OAuth login via Firebase Auth.</li>
+    <li><strong>Email/Password</strong>: Standard credential-based login for doctors without Google accounts.</li>
+</ul>
+<h3>Patient Login</h3>
+<ul>
+    <li><strong>MRN + Contact Number</strong>: Patients log in without creating an account. The system queries Firestore for a matching MRN and contact number.</li>
+    <li><strong>Session Isolation</strong>: On patient login, any stale doctor session data is automatically cleared to prevent data leakage.</li>
+</ul>
+<h3>Admin Approval Flow</h3>
+<ul>
+    <li>New doctors register with status <strong>"pending"</strong>.</li>
+    <li>An admin reviews and <strong>approves or rejects</strong> the registration from the Admin Panel.</li>
+    <li>Only approved doctors can access the clinical dashboard.</li>
+</ul>
+
+<!-- ======== FEATURE 2 ======== -->
+<h2><span class="feature-num">2</span> Doctor Dashboard</h2>
+<p><span class="file-ref">Dashboard.tsx</span></p>
+<ul>
+    <li><strong>Overview Stats</strong>: Total Patients, Reports Generated, Prescriptions Written, Symptom Checks Performed.</li>
+    <li><strong>Quick-Access Cards</strong>: One-click navigation to Patient Management, Symptom Checker, Analytics, and more.</li>
+    <li><strong>Daily Health Tips</strong>: AI-generated clinical insight refreshed once per day (throttled to every 15 minutes to conserve API quota).</li>
+    <li><strong>Quick Symptom Analysis</strong>: A mini form on the dashboard to instantly start a new clinical analysis.</li>
+</ul>
+
+<!-- ======== FEATURE 3 ======== -->
+<h2><span class="feature-num">3</span> Patient Management</h2>
+<p><span class="file-ref">Patients.tsx</span></p>
+<ul>
+    <li><strong>Patient Registration</strong>: Register new patients with Name, Age, Gender, MRN (auto-generated), Contact Number, Chief Complaints, Medical History, and Allergies.</li>
+    <li><strong>Patient Roster</strong>: A searchable, sortable table of all registered patients with columns for MRN, Name, Age/Gender, and Contact.</li>
+    <li><strong>Patient Selection</strong>: Click on any patient row to set them as the "active patient" and navigate to their profile or start a clinical analysis.</li>
+</ul>
+
+<!-- ======== FEATURE 4 ======== -->
+<h2><span class="feature-num">4</span> Patient Profile & Clinical Timeline</h2>
+<p><span class="file-ref">PatientProfile.tsx</span> (~1200+ lines)</p>
+<h3>Editable Patient Details</h3>
+<ul>
+    <li>Name, Contact, Age, Gender, Chief Complaints, Medical History, and Allergies can be edited inline and saved back to Firestore.</li>
+</ul>
+<h3>Tabbed Interface</h3>
+<ul>
+    <li><strong>History Tab</strong>: A unified <strong>Clinical Timeline</strong> that interleaves past visits, lab reports, and prescriptions in chronological order. Each entry is color-coded by severity (Routine = Green, Urgent = Orange, Critical = Red).</li>
+    <li><strong>Prescriptions Tab</strong>: View, edit, add, and delete prescriptions. Each medication is a structured object with Generic Name, Dosage, Frequency, and Duration. An <strong>Allergy Conflict Warning</strong> appears if a medication matches the patient's recorded allergies.</li>
+    <li><strong>Lab Reports Tab</strong>: Upload medical reports (PDF, DOC, DOCX, TXT) for AI-powered analysis.</li>
+    <li><strong>Vitals Tab</strong>: Record and track Blood Pressure, Heart Rate, Temperature, SpO₂, Blood Sugar, and Weight with trend visualization charts.</li>
+</ul>
+<h3>Print / PDF Export</h3>
+<ul>
+    <li>Professional print layouts for prescriptions with medication tables, doctor signatures, and standardized formatting suitable for clinical use.</li>
+</ul>
+
+<!-- ======== FEATURE 5 ======== -->
+<h2><span class="feature-num">5</span> AI Clinical Analysis & Symptom Checker</h2>
+<p><span class="file-ref">SymptomChecker.tsx</span> · <span class="file-ref">gemini.ts</span></p>
+<h3>AI-Generated Clinical Documentation</h3>
+<ul>
+    <li><strong>Differential Diagnosis Checklist</strong>: A ranked list of probable conditions, each with:
+        <ul>
+            <li>Probability rating</li>
+            <li>Supporting Symptoms</li>
+            <li>Arguments Against</li>
+            <li>Confirming Test</li>
+            <li>Urgency level</li>
+        </ul>
+    </li>
+    <li><strong>SOAP Note</strong>: Auto-generated Subjective, Objective, Assessment, and Plan documentation.</li>
+    <li><strong>Emergency Alerts</strong>: Immediate red-flag detection for conditions like ACS, Stroke, and Sepsis.</li>
+    <li><strong>Risk Score</strong>: A 0–100 numerical score indicating case urgency.</li>
+    <li><strong>Suggested Investigations</strong>: Recommended lab tests with priority levels.</li>
+    <li><strong>Prescription Suggestions</strong>: Generic drug recommendations with dosage, frequency, duration, and contraindications (India-specific formulations).</li>
+    <li><strong>Specialist Referral</strong>: AI-recommended specialist type for the case.</li>
+    <li><strong>Patient Education Note</strong>: A layperson-friendly summary for the patient.</li>
+</ul>
+<h3>Doctor Confirmation Flow</h3>
+<ul>
+    <li>AI results are held in a <strong>"Review" state</strong>. Nothing is saved automatically.</li>
+    <li>The doctor must <strong>manually select the confirmed diagnosis</strong> from the differential checklist.</li>
+    <li>Clicking <strong>"Confirm & Save Visit"</strong> writes the visit data and prescription to the patient's permanent Firestore record.</li>
+</ul>
+<h3>Severity-Based Specialist Referral</h3>
+<ul>
+    <li>If the AI flags "High" or "Critical" severity, the system displays a prompt to use the <strong>Specialist Finder</strong> tool.</li>
+</ul>
+
+<!-- ======== FEATURE 6 ======== -->
+<h2><span class="feature-num">6</span> AI Medical Chatbot</h2>
+<p><span class="file-ref">Chatbot.tsx</span></p>
+<ul>
+    <li><strong>Conversational AI</strong>: A chat interface powered by Google Gemini for answering medical queries.</li>
+    <li><strong>Context-Aware</strong>: Maintains chat history within the session for follow-up questions.</li>
+    <li><strong>Professional Tone</strong>: Responds with evidence-based medical terminology and reminds the doctor to verify with clinical judgment.</li>
+</ul>
+
+<!-- ======== FEATURE 7 ======== -->
+<h2><span class="feature-num">7</span> Analytics Dashboard</h2>
+<p><span class="file-ref">Analytics.tsx</span></p>
+<ul>
+    <li><strong>Visual Charts</strong>: Statistical visualizations across all patients.</li>
+    <li><strong>Clinical Trends</strong>: Aggregate data on symptom checks, diagnoses, and patient demographics.</li>
+</ul>
+
+<!-- ======== FEATURE 8 ======== -->
+<h2><span class="feature-num">8</span> Clinical History Browser</h2>
+<p><span class="file-ref">History.tsx</span></p>
+<ul>
+    <li><strong>Global History</strong>: Browse all past symptom checks across all patients.</li>
+    <li><strong>Click-Through</strong>: Navigate directly from a history entry to the corresponding patient profile.</li>
+</ul>
+
+<!-- ======== FEATURE 9 ======== -->
+<h2><span class="feature-num">9</span> AI Report Generation & Analysis</h2>
+<p><span class="file-ref">PatientProfile.tsx</span> · <span class="file-ref">gemini.ts</span></p>
+<h3>Clinical Summary Reports</h3>
+<ul>
+    <li>Generate professional SOAP-format reports from patient data (Chief Complaints, History, Allergies, Diagnosis).</li>
+</ul>
+<h3>Lab Report AI Analysis</h3>
+<ul>
+    <li><strong>Upload</strong>: Supports PDF, DOC, DOCX, and TXT file formats.</li>
+    <li><strong>AI Extraction</strong>: Extracts test names, results, reference ranges, and abnormal values.</li>
+    <li><strong>Insights</strong>: Explains implications of abnormal findings.</li>
+    <li><strong>Recommendations</strong>: Suggests lifestyle changes or follow-up tests.</li>
+</ul>
+
+<!-- ======== FEATURE 10 ======== -->
+<h2><span class="feature-num">10</span> Prescription Management</h2>
+<p><span class="file-ref">PatientProfile.tsx</span> · <span class="file-ref">gemini.ts</span></p>
+<ul>
+    <li><strong>AI-Generated Prescriptions</strong>: Medications suggested based on confirmed diagnosis.</li>
+    <li><strong>Structured Data Model</strong>: Each medication is an object with <code>genericName</code>, <code>dosage</code>, <code>frequency</code>, <code>duration</code>.</li>
+    <li><strong>Inline Editor</strong>: Add, modify, or delete medications directly from the patient profile.</li>
+    <li><strong>Allergy Conflict Detection</strong>: Cross-references medications with patient allergies; shows visual warnings.</li>
+    <li><strong>Print-Ready Format</strong>: Professional prescription layout with medication tables, instructions, and doctor signature block.</li>
+</ul>
+
+<!-- ======== FEATURE 11 ======== -->
+<h2><span class="feature-num">11</span> Vitals Tracker</h2>
+<p><span class="file-ref">PatientProfile.tsx</span></p>
+<ul>
+    <li><strong>Tracked Vitals</strong>: Blood Pressure, Heart Rate, Temperature, SpO₂, Blood Sugar, Weight.</li>
+    <li><strong>Firestore Storage</strong>: Each reading is stored in a <code>vitals</code> subcollection per patient.</li>
+    <li><strong>Trend Visualization</strong>: Charts display historical trends to help identify patterns.</li>
+</ul>
+
+<!-- ======== FEATURE 12 ======== -->
+<h2><span class="feature-num">12</span> Nearby Specialist Finder</h2>
+<p><span class="file-ref">SpecialistFinder.tsx</span></p>
+<ul>
+    <li><strong>Specialty Search</strong>: Find specialists by type (Cardiologist, Neurologist, etc.).</li>
+    <li><strong>Location-Based</strong>: Results are filtered by proximity to the patient's location.</li>
+    <li><strong>Triggered by Severity</strong>: The Symptom Checker automatically suggests using this tool for High/Critical severity cases.</li>
+</ul>
+
+<!-- ======== FEATURE 13 ======== -->
+<h2><span class="feature-num">13</span> Secure Patient Portal</h2>
+<p><span class="file-ref">PatientPortal.tsx</span></p>
+<ul>
+    <li><strong>Login</strong>: Patients authenticate using MRN + Contact Number (no Firebase Auth account needed).</li>
+    <li><strong>Read-Only Access</strong>: Patients can view their own Clinical Reports, Prescriptions, and Vitals.</li>
+    <li><strong>Data Isolation</strong>: Strict querying ensures patients only see their own records.</li>
+    <li><strong>Session Safety</strong>: Doctor session data is cleared on patient login to prevent cross-contamination.</li>
+</ul>
+
+<!-- ======== FEATURE 14 ======== -->
+<h2><span class="feature-num">14</span> Doctor Profile</h2>
+<p><span class="file-ref">Profile.tsx</span></p>
+<ul>
+    <li>View and edit the logged-in doctor's own profile information (Name, Specialty, Contact details).</li>
+</ul>
+
+<!-- ======== FEATURE 15 ======== -->
+<h2><span class="feature-num">15</span> Admin Panel</h2>
+<p><span class="file-ref">AdminPanel.tsx</span></p>
+<ul>
+    <li><strong>Doctor Approval Queue</strong>: View all pending doctor registrations.</li>
+    <li><strong>Approve / Reject</strong>: One-click actions to approve or reject new doctor accounts.</li>
+    <li><strong>Role Management</strong>: Manage user roles and account statuses.</li>
+</ul>
+
+<!-- ======== FEATURE 16 ======== -->
+<h2><span class="feature-num">16</span> Landing Page</h2>
+<p><span class="file-ref">Landing.tsx</span></p>
+<ul>
+    <li><strong>Hero Section</strong>: "Built for Indian Doctors. Powered by AI." headline with CTA buttons.</li>
+    <li><strong>Impact Stats Bar</strong>: Doctor-to-patient ratios and healthcare statistics.</li>
+    <li><strong>Feature Cards</strong>: Six cards highlighting key platform capabilities.</li>
+    <li><strong>SDG 3 Branding</strong>: Footer aligned with United Nations Sustainable Development Goal 3.</li>
+    <li><strong>Dual Portal Access</strong>: Separate CTA buttons for Doctor Portal and Patient Login.</li>
+</ul>
+
+<!-- ======== AI RESILIENCE ======== -->
+<h2><span class="feature-num">⚡</span> AI Resilience & Performance</h2>
+<p><span class="file-ref">gemini.ts</span></p>
+<ul>
+    <li><strong>Exponential Backoff Retry</strong>: All AI API calls are wrapped in a <code>withRetry</code> helper that automatically retries on 429 (Rate Limit) errors with delays of 2s, 4s, 8s, 16s, 32s.</li>
+    <li><strong>Quota Conservation</strong>: Dashboard health tips are throttled to one attempt every 15 minutes.</li>
+    <li><strong>Robust Error Detection</strong>: Catches errors by HTTP status code, text patterns ("quota", "resource_exhausted"), and error object properties.</li>
+    <li><strong>JSON Response Parsing</strong>: Cleans and parses AI output even when wrapped in markdown code fences.</li>
+</ul>
+
+<!-- ======== FIRESTORE ======== -->
+<h2><span class="feature-num">🛡️</span> Firestore Security Rules</h2>
+<p><span class="file-ref">firestore.rules</span></p>
+<ul>
+    <li><strong>Doctor Access</strong>: Full CRUD for authenticated doctors on their own patients' records.</li>
+    <li><strong>Patient Read Access</strong>: Unauthenticated read access allowed for specific patient-facing collections (prescriptions, reports) to support the Patient Portal.</li>
+    <li><strong>Nested Data Paths</strong>: All clinical data uses isolated paths: <code>patients/{id}/visits/</code>, <code>patients/{id}/prescriptions/</code>.</li>
+</ul>
+
+<div class="footer">
+    <p><strong>MediSense Pro</strong> — AI-Powered Clinical Decision Support Platform</p>
+    <p>React + TypeScript + Firebase + Google Gemini AI</p>
+    <p>Aligned with UN SDG 3: Good Health & Well-Being</p>
+    <p style="margin-top:10px;">© 2024 MediSense Pro Clinical Team</p>
+</div>
+
+</body>
+</html>
