@@ -9,22 +9,33 @@ if (!apiKey) {
 }
 const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3, initialDelay = 2000): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 5, initialDelay = 5000): Promise<T> {
   let lastError: any;
   for (let i = 0; i < maxRetries; i++) {
     try {
       return await fn();
     } catch (error: any) {
       lastError = error;
-      const errorMessage = error?.message || "";
-      const isRateLimit = errorMessage.includes("429") || errorMessage.includes("RESOURCE_EXHAUSTED");
+      console.error(`Gemini API Error (Attempt ${i + 1}/${maxRetries}):`, error);
+      
+      const errorMessage = (error?.message || "").toLowerCase();
+      // Expanded detection for both 429 status and text-based quota errors
+      const isRateLimit = 
+        errorMessage.includes("429") || 
+        errorMessage.includes("quota") || 
+        errorMessage.includes("resource_exhausted") ||
+        error?.status === 429 ||
+        error?.code === 429;
       
       if (isRateLimit && i < maxRetries - 1) {
+        // More aggressive exponential backoff to handle free tier 20-30s cooldowns
         const delay = initialDelay * Math.pow(2, i);
-        console.warn(`Gemini API rate limit hit. Retrying in ${delay}ms (Attempt ${i + 1}/${maxRetries})...`);
+        console.warn(`Gemini API rate limit or quota hit. Waiting ${delay}ms before retry...`);
         await new Promise(resolve => setTimeout(resolve, delay));
         continue;
       }
+      
+      // If it's a permanent error (like 401 or 403), throw immediately
       throw error;
     }
   }

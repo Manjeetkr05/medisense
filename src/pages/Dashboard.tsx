@@ -31,14 +31,20 @@ export default function Dashboard() {
   const recentCheck = symptomHistory[0];
   const latestTip = healthTips[0];
 
+  const [lastTipAttempt, setLastTipAttempt] = useState<number>(0);
+
   useEffect(() => {
     const fetchTip = async () => {
+      const now = Date.now();
+      // Only attempt if we haven't tried in the last 15 minutes and the tip is missing/old
       if (
-        healthTips.length === 0 ||
+        (healthTips.length === 0 ||
         new Date(healthTips[0].date).toDateString() !==
-          new Date().toDateString()
+          new Date().toDateString()) &&
+        now - lastTipAttempt > 15 * 60 * 1000 // 15 mins
       ) {
         setLoadingTip(true);
+        setLastTipAttempt(now);
         try {
           const tip = await generateHealthTip();
           addHealthTip({
@@ -56,7 +62,7 @@ export default function Dashboard() {
       }
     };
     fetchTip();
-  }, [healthTips, addHealthTip]);
+  }, [healthTips, addHealthTip, lastTipAttempt]);
 
   const handleQuickAnalyze = (e: React.FormEvent) => {
     e.preventDefault();
