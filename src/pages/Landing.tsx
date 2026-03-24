@@ -6,6 +6,9 @@ import {
   Activity,
   ArrowRight,
   Users,
+  HeartPulse,
+  FileText,
+  MapPin,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 
@@ -44,24 +47,50 @@ export default function Landing() {
           </div>
 
           <h2 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-900 leading-tight">
-            AI-Powered <br />
+            Built for Indian Doctors. <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-700 to-blue-700">
-              Clinical Decision Support
+              Powered by AI.
             </span>
           </h2>
 
           <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            Empowering healthcare professionals with AI-driven differential
-            diagnosis, patient tracking, and evidence-based clinical insights.
+            AI-assisted clinical documentation, differential checklists, and patient management — designed for India's healthcare reality.
           </p>
 
-          <div className="pt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-6 pb-2 max-w-4xl mx-auto">
+            <div className="flex flex-col items-center">
+              <span className="text-3xl font-bold text-teal-700">0.8</span>
+              <span className="text-sm text-slate-500 font-medium text-center mt-1">doctors per 1000 patients in India</span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span className="text-3xl font-bold text-teal-700">3s</span>
+              <span className="text-sm text-slate-500 font-medium text-center mt-1">to generate differential checklist</span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span className="text-3xl font-bold text-teal-700">8+</span>
+              <span className="text-sm text-slate-500 font-medium text-center mt-1">clinical tools in one platform</span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span className="text-3xl font-bold text-teal-700">100% Free</span>
+              <span className="text-sm text-slate-500 font-medium text-center mt-1">for rural healthcare workers</span>
+            </div>
+          </div>
+
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-center gap-4 w-full px-4">
             <Button
               size="lg"
               className="h-14 px-8 text-lg rounded-full shadow-lg hover:shadow-xl transition-all w-full sm:w-auto"
               onClick={() => navigate("/login")}
             >
               Access Doctor Portal <ArrowRight className="ml-2" size={20} />
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-14 px-8 text-lg rounded-full shadow-lg hover:shadow-xl transition-all w-full sm:w-auto text-teal-700 border-teal-200 hover:bg-teal-50"
+              onClick={() => navigate("/login")}
+            >
+              Patient Login <ArrowRight className="ml-2" size={20} />
             </Button>
           </div>
         </div>
@@ -70,7 +99,7 @@ export default function Landing() {
           {[
             {
               icon: Activity,
-              title: "Differential Diagnosis",
+              title: "Differential Checklist",
               desc: "Advanced AI analysis of patient symptoms to suggest possible conditions and clinical next steps.",
             },
             {
@@ -82,6 +111,21 @@ export default function Landing() {
               icon: ShieldCheck,
               title: "Evidence-Based",
               desc: "Built for medical professionals to augment clinical judgment with structured AI insights.",
+            },
+            {
+              icon: HeartPulse,
+              title: "Vitals Tracker",
+              desc: "Log and monitor essential patient vitals over time for comprehensive health insights.",
+            },
+            {
+              icon: FileText,
+              title: "PDF Report Export",
+              desc: "Generate and export detailed clinical summary reports for patient records and referrals.",
+            },
+            {
+              icon: MapPin,
+              title: "Nearby Specialist Finder",
+              desc: "Locate and refer patients to nearby trusted medical specialists and facilities.",
             },
           ].map((feature, i) => (
             <div
@@ -100,10 +144,16 @@ export default function Landing() {
         </div>
       </main>
 
-      <footer className="py-8 text-center text-slate-500 text-sm bg-white border-t border-slate-100 z-10">
+      <footer className="py-8 text-center text-slate-500 text-sm bg-white border-t border-slate-100 z-10 flex flex-col items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-medium text-slate-600 px-4">
+          <span>Built for SDG 3: Good Health and Well-Being</span>
+          <span className="hidden sm:inline text-slate-300">•</span>
+          <span>🇮🇳 Optimized for Indian Healthcare</span>
+          <span className="hidden sm:inline text-slate-300">•</span>
+          <span>AI-assisted</span>
+        </div>
         <p>
-          &copy; {new Date().getFullYear()} MediSense Pro. For healthcare
-          professionals only.
+          &copy; {new Date().getFullYear()} MediSense Pro. For healthcare professionals only.
         </p>
       </footer>
     </div>

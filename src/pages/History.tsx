@@ -117,7 +117,9 @@ export default function History() {
                     <Button
                       variant="ghost"
                       size="icon"
+                      onClick={() => navigate(`/patients/${check.patientId}`)}
                       className="text-slate-400 group-hover:text-teal-700 transition-colors"
+                      title="View Patient Profile"
                     >
                       <ChevronRight size={20} />
                     </Button>

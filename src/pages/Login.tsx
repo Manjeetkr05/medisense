@@ -18,6 +18,7 @@ import { Patient } from "../types";
 
 export default function Login() {
   const login = useStore((state) => state.login);
+  const logout = useStore((state) => state.logout);
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [isPatientLogin, setIsPatientLogin] = useState(false);
@@ -87,10 +88,13 @@ export default function Login() {
       
       if (!snap.empty) {
         const patientData = snap.docs[0].data() as Patient;
+        // Clear any stale data from previous doctor session
+        logout();
+        // Then login as patient
         login({
           id: patientData.id,
           name: patientData.name,
-          email: patientData.contact,
+          email: patientData.contact || "",
           specialty: "Patient",
           role: "patient",
         });

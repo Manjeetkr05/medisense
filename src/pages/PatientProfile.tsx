@@ -24,9 +24,10 @@ import {
   AlertTriangle,
   HeartPulse,
   PlusCircle,
+  History as HistoryIcon,
 } from "lucide-react";
 import { generateReport, generatePrescription, analyzeMedicalReport } from "../lib/gemini";
-import { Vital } from "../types";
+import { Vital, MedicationItem } from "../types";
 import { collection, query, onSnapshot, orderBy } from "firebase/firestore";
 import { db } from "../firebase";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -42,6 +43,10 @@ export default function PatientProfile() {
   
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
+    name: patient?.name || "",
+    age: patient?.age?.toString() || "",
+    gender: patient?.gender || "Male",
+    contact: patient?.contact || "",
     chiefComplaints: patient?.chiefComplaints || "",
     medicalHistory: patient?.medicalHistory || "",
     allergies: patient?.allergies || "",
@@ -51,11 +56,13 @@ export default function PatientProfile() {
   const [isGeneratingPrescription, setIsGeneratingPrescription] = useState(false);
   const [printingPrescriptionId, setPrintingPrescriptionId] = useState<string | null>(null);
   const [pendingReport, setPendingReport] = useState<{ content: string, diagnosis: string } | null>(null);
-  const [pendingPrescription, setPendingPrescription] = useState<{ medications: string[], instructions: string, diagnosis: string } | null>(null);
+  const [pendingPrescription, setPendingPrescription] = useState<{ medications: MedicationItem[], instructions: string, diagnosis: string } | null>(null);
   
   const [isAnalyzingFile, setIsAnalyzingFile] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"history" | "prescriptions" | "lab_reports" | "vitals">("history");
+  const [editingPrescriptionId, setEditingPrescriptionId] = useState<string | null>(null);
+  const [editPrescriptionData, setEditPrescriptionData] = useState<any>(null);
   
   // Vitals State
   const [localVitals, setLocalVitals] = useState<Vital[]>([]);
@@ -86,7 +93,15 @@ export default function PatientProfile() {
   const patientAnalyzedReports = analyzedReports?.filter(r => r.patientId === patient.id) || [];
 
   const handleSave = () => {
-    updatePatient(patient.id, formData);
+    updatePatient(patient.id, {
+      name: formData.name,
+      age: parseInt(formData.age) || patient.age,
+      gender: formData.gender,
+      contact: formData.contact,
+      chiefComplaints: formData.chiefComplaints,
+      medicalHistory: formData.medicalHistory,
+      allergies: formData.allergies,
+    });
     setIsEditing(false);
   };
 
@@ -290,10 +305,15 @@ export default function PatientProfile() {
       doc.text(`Diagnosis: ${latestPrescription.diagnosis}`, 14, currentY);
       currentY += 8;
       
-      const medsData = latestPrescription.medications.map((m: string) => [m]);
+      const medsData = latestPrescription.medications.map((m: MedicationItem) => [
+        m.name,
+        m.dosage,
+        m.frequency,
+        m.duration
+      ]);
       autoTable(doc, {
         startY: currentY,
-        head: [['Medications']],
+        head: [['Medication', 'Dosage', 'Freq', 'Dur']],
         body: medsData,
         theme: 'plain',
       });
@@ -429,13 +449,41 @@ export default function PatientProfile() {
               </div>
             </CardHeader>
             <CardContent className="pt-4 space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 items-center">
                 <div className="text-slate-500">Name:</div>
-                <div className="font-medium">{patient.name}</div>
+                {isEditing ? (
+                  <Input className="h-8 text-sm" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
+                ) : (
+                  <div className="font-medium">{patient.name}</div>
+                )}
                 <div className="text-slate-500">MRN:</div>
                 <div className="font-mono">{patient.mrn}</div>
-                <div className="text-slate-500">Age/Gender:</div>
-                <div>{patient.age} • {patient.gender}</div>
+                <div className="text-slate-500">Contact:</div>
+                {isEditing ? (
+                  <Input className="h-8 text-sm" value={formData.contact} onChange={e => setFormData({...formData, contact: e.target.value})} placeholder="+91 9876543210" />
+                ) : (
+                  <div>{patient.contact || "N/A"}</div>
+                )}
+                <div className="text-slate-500">Age:</div>
+                {isEditing ? (
+                  <Input className="h-8 text-sm" type="number" value={formData.age} onChange={e => setFormData({...formData, age: e.target.value})} />
+                ) : (
+                  <div>{patient.age}</div>
+                )}
+                <div className="text-slate-500">Gender:</div>
+                {isEditing ? (
+                  <select
+                    className="flex h-8 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                    value={formData.gender}
+                    onChange={e => setFormData({...formData, gender: e.target.value})}
+                  >
+                    <option>Male</option>
+                    <option>Female</option>
+                    <option>Other</option>
+                  </select>
+                ) : (
+                  <div>{patient.gender}</div>
+                )}
               </div>
               
               <div className="pt-4 border-t border-slate-100 space-y-3">
@@ -609,12 +657,54 @@ export default function PatientProfile() {
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
                 <div>
-                  <label className="text-sm font-semibold text-emerald-800">Medications (one per line)</label>
-                  <textarea
-                    className="w-full mt-1 p-3 text-sm border border-emerald-200 rounded-md focus:ring-emerald-500 focus:border-emerald-500 min-h-[100px]"
-                    value={pendingPrescription.medications.join('\n')}
-                    onChange={e => setPendingPrescription({ ...pendingPrescription, medications: e.target.value.split('\n').filter(m => m.trim()) })}
-                  />
+                  <div className="space-y-2 max-h-[200px] overflow-y-auto p-2 border border-emerald-100 rounded-md bg-white">
+                    {pendingPrescription.medications.map((med, idx) => (
+                      <div key={idx} className="flex gap-2 items-center bg-emerald-50/50 p-2 rounded border border-emerald-100">
+                        <Input 
+                          className="h-8 text-xs flex-1" 
+                          value={med.name} 
+                          onChange={e => {
+                            const newMeds = [...pendingPrescription.medications];
+                            newMeds[idx].name = e.target.value;
+                            setPendingPrescription({...pendingPrescription, medications: newMeds});
+                          }}
+                        />
+                        <Input 
+                          className="h-8 text-xs w-20" 
+                          value={med.dosage} 
+                          onChange={e => {
+                            const newMeds = [...pendingPrescription.medications];
+                            newMeds[idx].dosage = e.target.value;
+                            setPendingPrescription({...pendingPrescription, medications: newMeds});
+                          }}
+                        />
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-8 w-8 p-0 text-red-500"
+                          onClick={() => {
+                            const newMeds = pendingPrescription.medications.filter((_, i) => i !== idx);
+                            setPendingPrescription({...pendingPrescription, medications: newMeds});
+                          }}
+                        >
+                          <PlusCircle size={14} className="rotate-45" />
+                        </Button>
+                      </div>
+                    ))}
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="w-full h-8 text-xs text-emerald-600 border border-dashed border-emerald-200"
+                      onClick={() => {
+                        setPendingPrescription({
+                          ...pendingPrescription,
+                          medications: [...pendingPrescription.medications, { name: "", dosage: "", frequency: "1-0-1", duration: "5 days" }]
+                        });
+                      }}
+                    >
+                      <PlusCircle size={14} className="mr-1" /> Add Med
+                    </Button>
+                  </div>
                 </div>
                 <div>
                   <label className="text-sm font-semibold text-emerald-800">Instructions</label>
@@ -632,42 +722,81 @@ export default function PatientProfile() {
             </Card>
           )}
 
-          {/* HISTORY TAB */}
+          {/* HISTORY TAB - Clinical Timeline */}
           {activeTab === "history" && (
-          <Card className="shadow-sm border-slate-200/60 animate-in slide-in-from-right-4 duration-300">
-            <CardHeader className="pb-4 border-b border-slate-100">
-              <CardTitle className="text-lg">Generated Reports</CardTitle>
-              <CardDescription>Automatically generated clinical summaries.</CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {patientReports.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                  <FileText className="mx-auto h-8 w-8 text-slate-300 mb-2" />
-                  <p>No reports generated yet.</p>
-                  <p className="text-xs mt-1">Use the Quick Actions menu to generate one.</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {patientReports.map(report => (
-                    <div key={report.id} className="p-4 border border-slate-200 rounded-xl bg-white shadow-sm">
-                      <div className="flex justify-between items-start mb-3 pb-3 border-b border-slate-100">
-                        <div>
-                          <h4 className="font-semibold text-slate-900">Clinical Summary</h4>
-                          <p className="text-xs text-slate-500">{new Date(report.date).toLocaleString()}</p>
-                        </div>
-                        <span className="px-2 py-1 bg-blue-50 text-blue-700 text-xs font-medium rounded-md border border-blue-100">
-                          {report.diagnosis}
-                        </span>
-                      </div>
-                      <div className="prose prose-sm max-w-none text-slate-700 whitespace-pre-wrap">
-                        {report.content}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+            <Card className="shadow-sm border-slate-200/60">
+              <CardHeader className="pb-4 border-b border-slate-100">
+                <CardTitle className="text-lg">Clinical Timeline</CardTitle>
+                <CardDescription>Comprehensive history of visits and reports.</CardDescription>
+              </CardHeader>
+              <CardContent className="pt-6">
+                {patientReports.length === 0 && patientChecks.length === 0 ? (
+                  <div className="text-center py-12 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                    <HistoryIcon className="mx-auto h-10 w-10 text-slate-300 mb-3" />
+                    <p className="font-medium">No clinical history found</p>
+                    <p className="text-sm mt-1">Visit history will appear here after clinical analysis.</p>
+                  </div>
+                ) : (
+                  <div className="relative space-y-8 before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 before:to-transparent">
+                    {/* Combine and sort visits/reports by date */}
+                    {[...patientReports, ...patientChecks]
+                      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                      .map((item, idx) => {
+                        const isVisit = 'symptoms' in item;
+                        return (
+                          <div key={item.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group">
+                            {/* Dot */}
+                            <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white bg-white shadow-md shadow-slate-200 shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10">
+                              {isVisit ? <Stethoscope className="w-5 h-5 text-teal-600" /> : <FileText className="w-5 h-5 text-blue-600" />}
+                            </div>
+                            {/* Card */}
+                            <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md hover:border-slate-300">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                                <time className="font-mono text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-100 uppercase tracking-wider">
+                                  {new Date(item.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                                </time>
+                                <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border ${isVisit ? 'text-teal-700 bg-teal-50 border-teal-100' : 'text-blue-700 bg-blue-50 border-blue-100'}`}>
+                                  {isVisit ? 'Visit Record' : 'Clinical Summary'}
+                                </span>
+                              </div>
+                              <div className="text-slate-900 font-bold text-base mb-1">
+                                {isVisit ? (item as any).selectedDiagnosis || (item as any).prediction?.differentialChecklist[0]?.condition : item.diagnosis}
+                              </div>
+                              {isVisit ? (
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap gap-1">
+                                    {(item as any).symptoms.split(',').map((s: string, i: number) => (
+                                      <span key={i} className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">
+                                        {s.trim()}
+                                      </span>
+                                    ))}
+                                  </div>
+                                  <div className="flex items-center gap-2 text-xs font-semibold">
+                                    <span className={`px-1.5 py-0.5 rounded ${(item as any).severity === 'High' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                                      {(item as any).severity || 'Review Required'}
+                                    </span>
+                                    <span className="text-slate-400">•</span>
+                                    <span className="text-slate-500">AI Confidence: {(item as any).metadata?.ai_confidence ? ((item as any).metadata.ai_confidence * 100).toFixed(0) + '%' : 'N/A'}</span>
+                                  </div>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-slate-600 line-clamp-2 italic">
+                                  {item.content.substring(0, 100)}...
+                                </p>
+                              )}
+                              <Button variant="ghost" size="sm" className="w-full mt-3 h-8 text-xs font-bold border-t border-slate-50 pt-3 text-teal-700 hover:text-teal-800 hover:bg-teal-50 rounded-none">
+                                View Full Details
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
           )}
 
           {/* PRESCRIPTIONS TAB */}
@@ -706,7 +835,10 @@ export default function PatientProfile() {
                         <h5 className="text-sm font-semibold text-slate-800">Medications:</h5>
                         <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1">
                           {prescription.medications.map((med, idx) => (
-                            <li key={idx}>{med}</li>
+                            <li key={idx} className="flex justify-between items-center pr-4">
+                              <span className="font-medium text-slate-900">{med.name}</span>
+                              <span className="text-slate-500 text-xs">{med.dosage} • {med.frequency}</span>
+                            </li>
                           ))}
                         </ul>
                         <div className="mt-3 pt-3 border-t border-slate-100">
@@ -1042,10 +1174,17 @@ export default function PatientProfile() {
               <span className="text-2xl font-serif italic">Rx</span>
               Medications
             </h3>
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {prescriptionToPrint.medications.map((med, idx) => (
-                <li key={idx} className="text-lg text-slate-800 pl-4 border-l-2 border-slate-300">
-                  {med}
+                <li key={idx} className="pl-4 border-l-4 border-slate-800">
+                  <div className="flex justify-between items-baseline">
+                    <span className="text-xl font-bold text-slate-900">{med.name}</span>
+                    <span className="text-lg font-semibold text-slate-700">{med.dosage}</span>
+                  </div>
+                  <div className="text-slate-600 mt-1 flex gap-4">
+                    <span>Freq: {med.frequency}</span>
+                    <span>Dur: {med.duration}</span>
+                  </div>
                 </li>
               ))}
             </ul>

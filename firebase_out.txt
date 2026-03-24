@@ -1,0 +1,42 @@
+[2026-03-24T13:38:56.388Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[2026-03-24T13:38:56.389Z] > authorizing via signed-in user (manjeetjaiswal0509@gmail.com)
+[2026-03-24T13:38:56.390Z] [iam] checking project gen-lang-client-0619869348 for permissions ["datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]
+[2026-03-24T13:38:56.391Z] Checked if tokens are valid: true, expires at: 1774362651581
+[2026-03-24T13:38:56.391Z] Checked if tokens are valid: true, expires at: 1774362651581
+[2026-03-24T13:38:56.392Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/gen-lang-client-0619869348:testIamPermissions [none]
+[2026-03-24T13:38:56.392Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/gen-lang-client-0619869348:testIamPermissions  x-goog-user-project=gen-lang-client-0619869348
+[2026-03-24T13:38:56.392Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/gen-lang-client-0619869348:testIamPermissions {"permissions":["datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]}
+[2026-03-24T13:38:58.161Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/gen-lang-client-0619869348:testIamPermissions 200
+[2026-03-24T13:38:58.161Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/gen-lang-client-0619869348:testIamPermissions {"permissions":["datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]}
+
+=== Deploying to 'gen-lang-client-0619869348'...
+
+i  deploying firestore 
+i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+[2026-03-24T13:38:58.164Z] Checked if tokens are valid: true, expires at: 1774362651581
+[2026-03-24T13:38:58.165Z] Checked if tokens are valid: true, expires at: 1774362651581
+[2026-03-24T13:38:58.165Z] >>> [apiv2][query] GET https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases/(default) [none]
+[2026-03-24T13:38:59.242Z] <<< [apiv2][status] GET https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases/(default) 404
+[2026-03-24T13:38:59.242Z] <<< [apiv2][body] GET https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases/(default) {"error":{"code":404,"message":"Project 'gen-lang-client-0619869348' or database '(default)' does not exist.","status":"NOT_FOUND"}}
+i  firestore: Creating the new Firestore database (default)... 
+[2026-03-24T13:38:59.243Z] Checked if tokens are valid: true, expires at: 1774362651581
+[2026-03-24T13:38:59.243Z] Checked if tokens are valid: true, expires at: 1774362651581
+[2026-03-24T13:38:59.243Z] >>> [apiv2][query] POST https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases databaseId=%28default%29
+[2026-03-24T13:38:59.243Z] >>> [apiv2][body] POST https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases {"locationId":"nam5","type":"FIRESTORE_NATIVE","databaseEdition":"STANDARD","deleteProtectionState":"DELETE_PROTECTION_DISABLED","pointInTimeRecoveryEnablement":"POINT_IN_TIME_RECOVERY_DISABLED"}
+[2026-03-24T13:39:00.616Z] <<< [apiv2][status] POST https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases 403
+[2026-03-24T13:39:00.616Z] <<< [apiv2][body] POST https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases {"error":{"code":403,"message":"This API method requires billing to be enabled. Please enable billing on project gen-lang-client-0619869348 by visiting https://console.developers.google.com/billing/enable?project=gen-lang-client-0619869348 then retry. If you enabled billing for this project recently, wait a few minutes for the action to propagate to our systems and retry.","status":"PERMISSION_DENIED"}}
+
+Error: Request to https://firestore.googleapis.com/v1/projects/gen-lang-client-0619869348/databases?databaseId=%28default%29 had HTTP Error: 403, This API method requires billing to be enabled. Please enable billing on project gen-lang-client-0619869348 by visiting https://console.developers.google.com/billing/enable?project=gen-lang-client-0619869348 then retry. If you enabled billing for this project recently, wait a few minutes for the action to propagate to our systems and retry.
+[2026-03-24T13:39:00.618Z] Error Context: {
+  "body": {
+    "error": {
+      "code": 403,
+      "message": "This API method requires billing to be enabled. Please enable billing on project gen-lang-client-0619869348 by visiting https://console.developers.google.com/billing/enable?project=gen-lang-client-0619869348 then retry. If you enabled billing for this project recently, wait a few minutes for the action to propagate to our systems and retry.",
+      "status": "PERMISSION_DENIED"
+    }
+  },
+  "response": {
+    "statusCode": 403
+  }
+}

@@ -40,7 +40,10 @@ export default function SymptomChecker() {
   const [error, setError] = useState("");
   const [soapExpanded, setSoapExpanded] = useState(false);
 
-  const { patients, activePatientId, setActivePatient, addSymptomCheck } = useStore();
+  const { patients, activePatientId, setActivePatient, addSymptomCheck, addPrescription } = useStore();
+  const [selectedDiagnosis, setSelectedDiagnosis] = useState<string | null>(null);
+  const [saveLoading, setSaveLoading] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
 
   useEffect(() => {
     if (initialSymptoms && activePatientId && !results && !loading) {
@@ -59,6 +62,8 @@ export default function SymptomChecker() {
     setLoading(true);
     setError("");
     setResults(null);
+    setSelectedDiagnosis(null);
+    setSaveSuccess(false);
 
     const patient = patients.find((p) => p.id === activePatientId);
     const patientInfo = patient
@@ -68,13 +73,6 @@ export default function SymptomChecker() {
     try {
       const prediction = await predictDiseases(symptoms, patientInfo);
       setResults(prediction);
-      addSymptomCheck({
-        id: Date.now().toString(),
-        patientId: activePatientId,
-        date: new Date().toISOString(),
-        symptoms,
-        prediction,
-      } as any);
     } catch (err: any) {
       console.error('Symptom checking error:', err);
       // Ensure the error message is visible!
@@ -103,7 +101,66 @@ export default function SymptomChecker() {
     if (score <= 60) return "bg-yellow-50 border-yellow-200";
     return "bg-red-50 border-red-200";
   };
+  const handleSaveVisit = async () => {
+    if (!results || !activePatientId || !selectedDiagnosis) return;
 
+    setSaveLoading(true);
+    const visitId = `visit-${Date.now()}`;
+    const timestamp = new Date().toISOString();
+    const patient = patients.find(p => p.id === activePatientId);
+
+    try {
+      // 1. Save Symptom Check / Visit
+      await addSymptomCheck({
+        id: visitId,
+        visitId: visitId,
+        patientId: activePatientId,
+        date: timestamp,
+        symptoms,
+        prediction: results,
+        selectedDiagnosis,
+        severity: results.riskScore > 70 ? "High" : (results.riskScore > 30 ? "Medium" : "Low"),
+        confirmedAt: timestamp,
+        metadata: {
+          ai_confidence: 0.85, // Placeholder for AI confidence
+          risk_score: results.riskScore,
+          version: "2.0"
+        }
+      } as any);
+
+      // 2. Save Suggested Prescriptions (structured)
+      if (results.prescriptionSuggestions?.length > 0) {
+        await addPrescription({
+          id: `rx-${Date.now()}`,
+          patientId: activePatientId,
+          visitId: visitId,
+          date: timestamp,
+          diagnosis: selectedDiagnosis,
+          medications: results.prescriptionSuggestions.map(med => ({
+            name: med.genericName,
+            dosage: med.dosage,
+            frequency: med.frequency,
+            duration: med.duration,
+            instructions: ""
+          })),
+          instructions: results.patientEducationNote
+        } as any);
+      }
+
+      setSaveSuccess(true);
+      
+      const severity = results.riskScore > 70 ? "High" : (results.riskScore > 30 ? "Medium" : "Low");
+      if (severity === "High" && window.confirm("This is a HIGH SEVERITY case. Would you like to use the Specialist Finder to locate a nearby expert?")) {
+        navigate("/specialist-finder", { state: { diagnosis: selectedDiagnosis } });
+      } else {
+        setTimeout(() => navigate(`/patient/${activePatientId}`), 1500);
+      }
+    } catch (err: any) {
+      setError("Failed to save visit record: " + err.message);
+    } finally {
+      setSaveLoading(false);
+    }
+  };
   return (
     <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-500">
       <div className="flex items-center gap-3 mb-8">
@@ -263,17 +320,22 @@ export default function SymptomChecker() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {results.differentialChecklist?.map((diff, index) => (
               <Card key={index} className="shadow-sm border-slate-200/60 flex flex-col h-full">
-                <CardHeader className="bg-slate-50/50 pb-3">
+                <CardHeader className={`bg-slate-50/50 pb-3 transition-all cursor-pointer border-l-4 ${selectedDiagnosis === diff.condition ? 'border-l-teal-600 bg-teal-50/50' : 'border-l-transparent'}`} onClick={() => setSelectedDiagnosis(diff.condition)}>
                   <div className="flex justify-between items-start gap-2">
-                    <CardTitle className="text-xl text-slate-900 leading-tight">
-                      <span className="text-slate-400 mr-2">#{index + 1}</span>
-                      {diff.condition}
-                    </CardTitle>
+                    <div className="flex items-center gap-3">
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${selectedDiagnosis === diff.condition ? 'border-teal-600 bg-teal-600' : 'border-slate-300'}`}>
+                        {selectedDiagnosis === diff.condition && <CheckCircle2 size={12} className="text-white" />}
+                      </div>
+                      <CardTitle className="text-xl text-slate-900 leading-tight">
+                        <span className="text-slate-400 mr-2">#{index + 1}</span>
+                        {diff.condition}
+                      </CardTitle>
+                    </div>
                     <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wider shrink-0 ${getUrgencyColor(diff.urgency)}`}>
                       {diff.urgency}
                     </span>
                   </div>
-                  <CardDescription className="font-medium text-slate-700 mt-1">
+                  <CardDescription className="font-medium text-slate-700 mt-1 pl-8">
                     Probability: <span className="text-slate-900 font-bold">{diff.probability}</span>
                   </CardDescription>
                 </CardHeader>
@@ -438,6 +500,23 @@ export default function SymptomChecker() {
             <p className="leading-relaxed text-slate-500">
               <strong className="text-slate-700">Clinical Disclaimer:</strong> {results.disclaimer || "This is a documentation aid. Final clinical decision belongs to the treating physician."}
             </p>
+          </div>
+          <div className="sticky bottom-6 flex justify-center py-4 bg-white/80 backdrop-blur-md border border-slate-200 rounded-2xl shadow-2xl z-50">
+            <div className="flex flex-col items-center gap-3 px-6">
+              {!selectedDiagnosis && (
+                <p className="text-sm font-medium text-slate-500 animate-pulse">
+                  Select a diagnosis from the checklist above to confirm visit
+                </p>
+              )}
+              <Button 
+                onClick={handleSaveVisit}
+                disabled={!selectedDiagnosis || saveLoading || saveSuccess}
+                className={`h-14 px-12 rounded-xl text-lg font-bold shadow-lg transition-all ${saveSuccess ? 'bg-green-600' : 'bg-teal-700 hover:bg-teal-800'}`}
+              >
+                {saveLoading ? <Loader2 className="animate-spin mr-2" /> : saveSuccess ? <CheckCircle2 className="mr-2" /> : <FileCheck className="mr-2" />}
+                {saveLoading ? "Saving Visit..." : saveSuccess ? "Visit Saved Successfully!" : "Confirm & Save Clinical Visit"}
+              </Button>
+            </div>
           </div>
         </div>
       )}

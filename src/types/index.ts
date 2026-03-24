@@ -38,11 +38,39 @@ export interface Doctor {
 
 export interface SymptomCheck {
   id: string;
+  visitId?: string;
   patientId: string;
   doctorId: string;
   date: string;
   symptoms: string;
   prediction: PredictionResult;
+  selectedDiagnosis?: string;
+  severity?: "Low" | "Medium" | "High" | "Critical";
+  confirmedAt?: string;
+  metadata?: {
+    ai_confidence: number;
+    risk_score: number;
+    version: string;
+  };
+}
+
+export interface Visit {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  patientMrn: string;
+  date: string;
+  symptoms: string;
+  diagnosis: string;
+  severity: string;
+  soapNote: SoapNote;
+  investigations: Investigation[];
+  prescriptions: Prescription[];
+  metadata: {
+    ai_confidence: number;
+    risk_score: number;
+    version: string;
+  };
 }
 
 export interface Investigation {
@@ -134,9 +162,19 @@ export interface Prescription {
   id: string;
   patientId: string;
   doctorId: string;
+  visitId?: string;
   date: string;
-  medications: string[];
+  medications: MedicationItem[];
   instructions?: string;
   diagnosis?: string;
   notes?: string;
+  allergyWarning?: boolean;
+}
+
+export interface MedicationItem {
+  name: string;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  instructions?: string;
 }

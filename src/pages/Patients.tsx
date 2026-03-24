@@ -18,6 +18,8 @@ export default function Patients() {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [newPatient, setNewPatient] = useState({
     name: "",
     age: "",
@@ -26,9 +28,13 @@ export default function Patients() {
     contact: "",
   });
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPatient.name || !newPatient.age || !newPatient.contact || !newPatient.contact) return;
+    setSaveError("");
+    if (!newPatient.name || !newPatient.age || !newPatient.contact) {
+      setSaveError("Please fill in Name, Age, and Contact Number.");
+      return;
+    }
 
     const patient = {
       id: Date.now().toString(),
@@ -40,9 +46,17 @@ export default function Patients() {
       doctorId: "default"
     };
 
-    addPatient(patient);
-    setShowAdd(false);
-    setNewPatient({ name: "", age: "", gender: "Male", mrn: "", contact: "" });
+    try {
+      setSaving(true);
+      await addPatient(patient);
+      setShowAdd(false);
+      setNewPatient({ name: "", age: "", gender: "Male", mrn: "", contact: "" });
+    } catch (error: any) {
+      console.error("Save patient error:", error);
+      setSaveError("Failed to save patient. Check console for details: " + (error?.message || String(error)));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSelectPatient = (id: string) => {
@@ -146,19 +160,11 @@ export default function Patients() {
                 <label className="text-sm font-medium text-slate-700">Contact Number</label>
                 <Input required value={newPatient.contact} onChange={(e) => setNewPatient({ ...newPatient, contact: e.target.value })} placeholder="e.g. +91 9876543210" />
               </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700">
-                  Contact Number
-                </label>
-                <Input
-                  required
-                  value={newPatient.contact}
-                  onChange={(e) =>
-                    setNewPatient({ ...newPatient, contact: e.target.value })
-                  }
-                  placeholder="e.g. +91 9876543210"
-                />
-              </div>
+              {saveError && (
+                <div className="lg:col-span-4 p-3 bg-red-50 text-red-600 border border-red-200 rounded-md text-sm">
+                  {saveError}
+                </div>
+              )}
               <div className="lg:col-span-4 flex justify-end gap-2 mt-2">
                 <Button
                   type="button"
@@ -167,7 +173,9 @@ export default function Patients() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit">Save Patient</Button>
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving..." : "Save Patient"}
+                </Button>
               </div>
             </form>
           </CardContent>
@@ -197,6 +205,7 @@ export default function Patients() {
                   <th className="px-4 py-3">MRN</th>
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Age/Gender</th>
+                  <th className="px-4 py-3">Contact</th>
                   <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
@@ -224,6 +233,9 @@ export default function Patients() {
                       </td>
                       <td className="px-4 py-3 text-slate-600">
                         {patient.age} • {patient.gender}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {patient.contact || "N/A"}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Button

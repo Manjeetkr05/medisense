@@ -98,7 +98,12 @@ export default function PatientPortal() {
                   <p className="text-xs text-slate-500">{new Date(rx.date).toLocaleDateString()}</p>
                 </div>
                 <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1">
-                  {rx.medications.map((m, i) => <li key={i}>{m}</li>)}
+                  {rx.medications.map((m: any, i) => (
+                    <li key={i} className="flex justify-between items-center pr-2">
+                       <span>{m.name || m}</span>
+                       <span className="text-xs text-slate-400">{m.dosage}</span>
+                    </li>
+                  ))}
                 </ul>
                 {rx.instructions && (
                   <p className="text-xs text-slate-500 mt-2 p-2 bg-slate-50 rounded">

@@ -44,6 +44,8 @@ interface AppState {
   addHealthTip: (tip: HealthTip) => void;
   addReport: (report: Report) => Promise<void>;
   addPrescription: (prescription: Prescription) => Promise<void>;
+  updatePrescription: (id: string, updates: Partial<Prescription>) => Promise<void>;
+  deletePrescription: (id: string, patientId: string) => Promise<void>;
   addAnalyzedReport: (report: AnalyzedReport) => Promise<void>;
   addVital: (vital: Vital) => Promise<void>;
 }
@@ -85,13 +87,13 @@ export const useStore = create<AppState>()(
       setVitals: (vitals) => set({ vitals }),
       addPatient: async (patient) => {
         const doctorId = get().doctor?.id;
-        if (!doctorId) return;
+        if (!doctorId) throw new Error("Not logged in. Please log in first.");
         
         const newPatient = { ...patient, doctorId };
-        set((state) => ({ patients: [...state.patients, newPatient] }));
         
         try {
           await setDoc(doc(db, "patients", newPatient.id), newPatient);
+          set((state) => ({ patients: [...state.patients, newPatient] }));
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "patients");
         }
@@ -118,9 +120,12 @@ export const useStore = create<AppState>()(
         set((state) => ({ symptomHistory: [newCheck, ...state.symptomHistory] }));
         
         try {
+          // Save to top-level for legacy support/global history
           await setDoc(doc(db, "symptomChecks", newCheck.id), newCheck);
+          // Save to nested visit structure
+          await setDoc(doc(db, "patients", newCheck.patientId, "visits", newCheck.visitId || newCheck.id), newCheck);
         } catch (error) {
-          handleFirestoreError(error, OperationType.CREATE, "symptomChecks");
+          handleFirestoreError(error, OperationType.CREATE, "visits");
         }
       },
       addChatMessage: (message) =>
@@ -149,9 +154,44 @@ export const useStore = create<AppState>()(
         set((state) => ({ prescriptions: [newPrescription, ...state.prescriptions] }));
         
         try {
+          // Save to top-level for legacy
           await setDoc(doc(db, "prescriptions", newPrescription.id), newPrescription);
+          // Save to nested patient prescriptions
+          await setDoc(doc(db, "patients", newPrescription.patientId, "prescriptions", newPrescription.id), newPrescription);
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "prescriptions");
+        }
+      },
+      updatePrescription: async (id, updates) => {
+        const current = get().prescriptions.find(p => p.id === id);
+        if (!current) return;
+
+        set((state) => ({
+          prescriptions: state.prescriptions.map((p) =>
+            p.id === id ? { ...p, ...updates } : p
+          ),
+        }));
+        
+        try {
+          // Update top-level
+          await updateDoc(doc(db, "prescriptions", id), updates);
+          // Update nested
+          await updateDoc(doc(db, "patients", current.patientId, "prescriptions", id), updates);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, "prescriptions");
+        }
+      },
+      deletePrescription: async (id, patientId) => {
+        set((state) => ({
+          prescriptions: state.prescriptions.filter((p) => p.id !== id),
+        }));
+        
+        try {
+          const { deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "prescriptions", id));
+          await deleteDoc(doc(db, "patients", patientId, "prescriptions", id));
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, "prescriptions");
         }
       },
       addAnalyzedReport: async (report) => {
