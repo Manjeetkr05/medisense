@@ -9,6 +9,28 @@ if (!apiKey) {
 }
 const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3, initialDelay = 2000): Promise<T> {
+  let lastError: any;
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      return await fn();
+    } catch (error: any) {
+      lastError = error;
+      const errorMessage = error?.message || "";
+      const isRateLimit = errorMessage.includes("429") || errorMessage.includes("RESOURCE_EXHAUSTED");
+      
+      if (isRateLimit && i < maxRetries - 1) {
+        const delay = initialDelay * Math.pow(2, i);
+        console.warn(`Gemini API rate limit hit. Retrying in ${delay}ms (Attempt ${i + 1}/${maxRetries})...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
+
 function parseGeminiJsonResponse<T>(rawText: string): T {
   try {
     let cleanedText = rawText.trim();
@@ -25,7 +47,7 @@ function parseGeminiJsonResponse<T>(rawText: string): T {
 
 export async function predictDiseases(symptoms: string, patientInfo?: string) {
   try {
-    const response = await ai.models.generateContent({
+    const response = await withRetry(() => ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: `Patient Info: ${patientInfo || "Not provided"}\nSymptoms: ${symptoms}`,
       config: {
@@ -117,7 +139,7 @@ Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". 
           ]
         },
       },
-    });
+    }));
 
     if (response.text) {
       return parseGeminiJsonResponse<any>(response.text);
@@ -135,19 +157,24 @@ Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". 
 }
 
 export async function generateHealthTip() {
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents:
-      "Provide a short, actionable clinical insight or best practice reminder for a doctor. Keep it under 2 sentences.",
-    config: {
-      systemInstruction:
-        "You are a clinical advisor for healthcare professionals.",
-    },
-  });
-  return (
-    response.text ||
-    "Ensure to review patient allergies before prescribing new medications."
-  );
+  try {
+    const response = await withRetry(() => ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents:
+        "Provide a short, actionable clinical insight or best practice reminder for a doctor. Keep it under 2 sentences.",
+      config: {
+        systemInstruction:
+          "You are a clinical advisor for healthcare professionals.",
+      },
+    }));
+    return (
+      response.text ||
+      "Ensure to review patient allergies before prescribing new medications."
+    );
+  } catch (error) {
+    console.error("Health tip generation error:", error);
+    return "Ensure to review patient allergies before prescribing new medications.";
+  }
 }
 
 export function createChatSession() {
@@ -161,29 +188,34 @@ export function createChatSession() {
 }
 
 export async function generateReport(patientData: any) {
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: `Generate a professional clinical summary report for the following patient based on the provided details.
-    
-    Name: ${patientData.name}
-    Age/Gender: ${patientData.age} ${patientData.gender}
-    Chief Complaints: ${patientData.chiefComplaints}
-    Medical History: ${patientData.medicalHistory}
-    Allergies: ${patientData.allergies}
-    Recent Symptoms Evaluated: ${patientData.recentSymptoms}
-    Primary Diagnosis/Differential: ${patientData.diagnosis}
-    
-    Format the output as a professional medical report, including sections for Subjective, Objective, Assessment, and Plan (SOAP format). Tailor the language and recommendations for an Indian healthcare setting. Keep it concise and professional.`,
-    config: {
-      systemInstruction: "You are an expert medical scribe generating a clinical report for a doctor's review in India.",
-    }
-  });
-  return response.text || "Failed to generate report.";
+  try {
+    const response = await withRetry(() => ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: `Generate a professional clinical summary report for the following patient based on the provided details.
+      
+      Name: ${patientData.name}
+      Age/Gender: ${patientData.age} ${patientData.gender}
+      Chief Complaints: ${patientData.chiefComplaints}
+      Medical History: ${patientData.medicalHistory}
+      Allergies: ${patientData.allergies}
+      Recent Symptoms Evaluated: ${patientData.recentSymptoms}
+      Primary Diagnosis/Differential: ${patientData.diagnosis}
+      
+      Format the output as a professional medical report, including sections for Subjective, Objective, Assessment, and Plan (SOAP format). Tailor the language and recommendations for an Indian healthcare setting. Keep it concise and professional.`,
+      config: {
+        systemInstruction: "You are an expert medical scribe generating a clinical report for a doctor's review in India.",
+      }
+    }));
+    return response.text || "Failed to generate report.";
+  } catch (error) {
+    console.error("Report generation error:", error);
+    return "Failed to generate report due to service limitations. Please try again in 1 minute.";
+  }
 }
 
 export async function generatePrescription(patientData: any) {
   try {
-    const response = await ai.models.generateContent({
+    const response = await withRetry(() => ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: `Suggest a standard prescription for the following patient based on their diagnosis and details.
       
@@ -212,7 +244,7 @@ export async function generatePrescription(patientData: any) {
           required: ["medications", "instructions"]
         }
       }
-    });
+    }));
     
     if (response.text) {
       return parseGeminiJsonResponse<any>(response.text);
@@ -255,7 +287,7 @@ export async function analyzeMedicalReport(file: File) {
   }
 
   try {
-    const response = await ai.models.generateContent({
+    const response = await withRetry(() => ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: promptContent,
       config: {
@@ -304,7 +336,7 @@ export async function analyzeMedicalReport(file: File) {
           required: ["summary", "extractedData", "insights", "recommendations"]
         }
       }
-    });
+    }));
 
     if (response.text) {
       return parseGeminiJsonResponse<any>(response.text);
