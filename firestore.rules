@@ -174,5 +174,12 @@ service cloud.firestore {
       allow update: if isAuthenticated() && isDocOwner();
       allow delete: if isAuthenticated() && isDocOwner();
     }
+
+    match /symptomChecks/{checkId} {
+      allow read: if true;
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && isDocOwner();
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
   }
 }
