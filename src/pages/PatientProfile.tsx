@@ -37,7 +37,24 @@ import autoTable from "jspdf-autotable";
 export default function PatientProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { doctor, patients, updatePatient, addReport, reports, symptomHistory, prescriptions, addPrescription, analyzedReports, addAnalyzedReport, addVital, visits, setVisits } = useStore();
+  const {
+    doctor,
+    patients,
+    updatePatient,
+    addReport,
+    reports,
+    setReports,
+    symptomHistory,
+    prescriptions,
+    setPrescriptions,
+    addPrescription,
+    analyzedReports,
+    setAnalyzedReports,
+    addAnalyzedReport,
+    addVital,
+    visits,
+    setVisits
+  } = useStore();
   
   const patient = patients.find((p) => p.id === id);
   
@@ -93,6 +110,51 @@ export default function PatientProfile() {
       const data: Visit[] = [];
       snapshot.forEach(doc => data.push(doc.data() as Visit));
       setVisits(data);
+    });
+    return () => unsub();
+  }, [patient?.id]);
+
+  // Fetch prescriptions from Firestore
+  useEffect(() => {
+    if (!patient) return;
+    const q = query(
+      collection(db, "patients", patient.id, "prescriptions"),
+      orderBy("date", "desc")
+    );
+    const unsub = onSnapshot(q, (snapshot) => {
+      const data: any[] = [];
+      snapshot.forEach((doc) => data.push(doc.data()));
+      setPrescriptions(data);
+    });
+    return () => unsub();
+  }, [patient?.id]);
+
+  // Fetch reports from Firestore
+  useEffect(() => {
+    if (!patient) return;
+    const q = query(
+      collection(db, "patients", patient.id, "reports"),
+      orderBy("date", "desc")
+    );
+    const unsub = onSnapshot(q, (snapshot) => {
+      const data: any[] = [];
+      snapshot.forEach((doc) => data.push(doc.data()));
+      setReports(data);
+    });
+    return () => unsub();
+  }, [patient?.id]);
+
+  // Fetch analyzed reports from Firestore
+  useEffect(() => {
+    if (!patient) return;
+    const q = query(
+      collection(db, "patients", patient.id, "analyzedReports"),
+      orderBy("uploadDate", "desc")
+    );
+    const unsub = onSnapshot(q, (snapshot) => {
+      const data: any[] = [];
+      snapshot.forEach((doc) => data.push(doc.data()));
+      setAnalyzedReports(data);
     });
     return () => unsub();
   }, [patient?.id]);
@@ -184,17 +246,21 @@ export default function PatientProfile() {
     }
   };
 
-  const handleSaveReport = () => {
+  const handleSaveReport = async () => {
     if (!pendingReport) return;
-    addReport({
-      id: Date.now().toString(),
-      patientId: patient.id,
-      date: new Date().toISOString(),
-      content: pendingReport.content,
-      diagnosis: pendingReport.diagnosis,
-      doctorId: ""
-    } as any);
-    setPendingReport(null);
+    try {
+      await addReport({
+        id: Date.now().toString(),
+        patientId: patient.id,
+        date: new Date().toISOString(),
+        content: pendingReport.content,
+        diagnosis: pendingReport.diagnosis,
+        doctorId: doctor?.id || ""
+      } as any);
+      setPendingReport(null);
+    } catch (error) {
+      console.error("Failed to save report:", error);
+    }
   };
 
   const handleGeneratePrescription = async () => {
@@ -237,19 +303,23 @@ export default function PatientProfile() {
     }
   };
 
-  const handleSavePrescription = () => {
+  const handleSavePrescription = async () => {
     if (!pendingPrescription) return;
-    addPrescription({
-      id: Date.now().toString(),
-      patientId: patient.id,
-      date: new Date().toISOString(),
-      medications: pendingPrescription.medications,
-      instructions: pendingPrescription.instructions,
-      diagnosis: pendingPrescription.diagnosis,
-      notes: "",
-      doctorId: ""
-    } as any);
-    setPendingPrescription(null);
+    try {
+      await addPrescription({
+        id: Date.now().toString(),
+        patientId: patient.id,
+        date: new Date().toISOString(),
+        medications: pendingPrescription.medications,
+        instructions: pendingPrescription.instructions,
+        diagnosis: pendingPrescription.diagnosis,
+        notes: "",
+        doctorId: doctor?.id || ""
+      } as any);
+      setPendingPrescription(null);
+    } catch (error) {
+      console.error("Failed to save prescription:", error);
+    }
   };
 
   const handleSaveVital = async (e: React.FormEvent) => {

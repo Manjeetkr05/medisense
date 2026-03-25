@@ -142,10 +142,15 @@ export const useStore = create<AppState>()(
         if (!doctorId) return;
         
         const newReport = { ...report, doctorId };
-        set((state) => ({ reports: [newReport, ...state.reports] }));
         
         try {
+          // Save to top-level reports
           await setDoc(doc(db, "reports", newReport.id), newReport);
+          // Save to nested patient reports
+          await setDoc(doc(db, "patients", newReport.patientId, "reports", newReport.id), newReport);
+          
+          // Update local state after successful save
+          set((state) => ({ reports: [newReport, ...state.reports] }));
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "reports");
         }
@@ -155,13 +160,15 @@ export const useStore = create<AppState>()(
         if (!doctorId) return;
         
         const newPrescription = { ...prescription, doctorId };
-        set((state) => ({ prescriptions: [newPrescription, ...state.prescriptions] }));
         
         try {
           // Save to top-level for legacy
           await setDoc(doc(db, "prescriptions", newPrescription.id), newPrescription);
           // Save to nested patient prescriptions
           await setDoc(doc(db, "patients", newPrescription.patientId, "prescriptions", newPrescription.id), newPrescription);
+          
+          // Update local state after successful save
+          set((state) => ({ prescriptions: [newPrescription, ...state.prescriptions] }));
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "prescriptions");
         }
@@ -203,9 +210,9 @@ export const useStore = create<AppState>()(
         if (!doctorId) return;
         
         const newReport = { ...report, doctorId };
-        set((state) => ({ analyzedReports: [newReport, ...state.analyzedReports] }));
         
         try {
+          // Save to top-level analyzedReports (using reports collection but with specific payload)
           const reportPayload: Report = {
             id: report.id,
             patientId: report.patientId,
@@ -221,6 +228,11 @@ export const useStore = create<AppState>()(
             })
           };
           await setDoc(doc(db, "reports", report.id), reportPayload);
+          // Save to nested patient analyzedReports
+          await setDoc(doc(db, "patients", report.patientId, "analyzedReports", report.id), newReport);
+          
+          // Update local state after successful save
+          set((state) => ({ analyzedReports: [newReport, ...state.analyzedReports] }));
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "reports");
         }
