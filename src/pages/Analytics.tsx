@@ -23,36 +23,56 @@ import {
 } from "recharts";
 
 export default function Analytics() {
-  const { symptomHistory } = useStore();
+  const { symptomHistory, visits } = useStore();
 
   const riskData = useMemo(() => {
     const counts = { Low: 0, Moderate: 0, High: 0, Critical: 0 };
+    
+    // Legacy symptomHistory
     symptomHistory.forEach((check) => {
       if (check.prediction?.differentialChecklist && check.prediction.differentialChecklist.length > 0) {
         counts[check.prediction.differentialChecklist[0].urgency as keyof typeof counts]++;
       }
     });
+
+    // New visits collection
+    visits.forEach((visit) => {
+      const score = visit.riskScore || 0;
+      if (score >= 8) counts.Critical++;
+      else if (score >= 6) counts.High++;
+      else if (score >= 3) counts.Moderate++;
+      else counts.Low++;
+    });
+
     return [
       { name: "Low", value: counts.Low, color: "#10b981" },
       { name: "Moderate", value: counts.Moderate, color: "#eab308" },
       { name: "High", value: counts.High, color: "#f97316" },
       { name: "Critical", value: counts.Critical, color: "#ef4444" },
     ].filter((d) => d.value > 0);
-  }, [symptomHistory]);
+  }, [symptomHistory, visits]);
 
   const diseaseData = useMemo(() => {
     const counts: Record<string, number> = {};
+    
     symptomHistory.forEach((check) => {
       if (check.prediction?.differentialChecklist && check.prediction.differentialChecklist.length > 0) {
         const disease = check.prediction.differentialChecklist[0].condition;
         counts[disease] = (counts[disease] || 0) + 1;
       }
     });
+
+    visits.forEach((visit) => {
+      if (visit.diagnosis) {
+        counts[visit.diagnosis] = (counts[visit.diagnosis] || 0) + 1;
+      }
+    });
+
     return Object.entries(counts)
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
-  }, [symptomHistory]);
+  }, [symptomHistory, visits]);
 
   const activityData = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -70,11 +90,19 @@ export default function Analytics() {
       counts[date] = (counts[date] || 0) + 1;
     });
 
+    visits.forEach((visit) => {
+      const date = new Date(visit.date).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      });
+      counts[date] = (counts[date] || 0) + 1;
+    });
+
     return last7Days.map((date) => ({
       date,
       checks: counts[date] || 0,
     }));
-  }, [symptomHistory]);
+  }, [symptomHistory, visits]);
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in duration-500">
@@ -92,7 +120,7 @@ export default function Analytics() {
         </div>
       </div>
 
-      {symptomHistory.length === 0 ? (
+      {(symptomHistory.length === 0 && visits.length === 0) ? (
         <Card className="shadow-sm border-slate-200/60 bg-slate-50/50">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center space-y-4">
             <div className="bg-slate-200 p-4 rounded-full text-slate-400 mb-2">

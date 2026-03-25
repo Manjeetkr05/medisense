@@ -10,6 +10,7 @@ export default function PatientPortal() {
   const doctor = useStore(state => state.doctor);
   const reports = useStore(state => state.reports);
   const prescriptions = useStore(state => state.prescriptions);
+  const visits = useStore(state => state.visits);
   const [localVitals, setLocalVitals] = useState<Vital[]>([]);
 
   useEffect(() => {
@@ -66,6 +67,41 @@ export default function PatientPortal() {
            </CardContent>
         </Card>
       </div>
+
+      {visits.length > 0 && (
+        <Card className="border-teal-200 bg-teal-50/10">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <HeartPulse className="text-teal-600" size={20} />
+              Recent Clinical Visits
+            </CardTitle>
+            <CardDescription>Summaries and findings from your latest consultations</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {visits.slice(0, 3).map(visit => (
+              <div key={visit.id} className="p-4 border border-teal-100 rounded-xl bg-white shadow-sm overflow-hidden">
+                <div className="flex justify-between items-center mb-3">
+                  <span className="font-bold text-slate-800">{visit.diagnosis}</span>
+                  <span className="text-xs font-medium text-slate-400">{new Date(visit.date).toLocaleDateString(undefined, { dateStyle: 'long' })}</span>
+                </div>
+                <p className="text-sm text-slate-600 leading-relaxed mb-4">
+                  {visit.clinicalSummary}
+                </p>
+                {visit.redFlags && visit.redFlags.length > 0 && (
+                  <div className="bg-rose-50 border border-rose-100 p-3 rounded-lg">
+                    <h4 className="text-xs font-bold text-rose-700 uppercase tracking-wider mb-2">Important Instructions / Red Flags</h4>
+                    <ul className="list-disc pl-4 space-y-1">
+                      {visit.redFlags.map((flag, idx) => (
+                        <li key={idx} className="text-xs text-rose-600 font-medium">{flag}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {reports.length > 0 && (
         <Card className="border-slate-200">

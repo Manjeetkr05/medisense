@@ -36,6 +36,7 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
     setPrescriptions, 
     setAnalyzedReports,
     setSymptomHistory,
+    setVisits,
     doctor
   } = useStore();
 
@@ -101,6 +102,7 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
     let unsubscribeReports = () => {};
     let unsubscribePrescriptions = () => {};
     let unsubscribeSymptomChecks = () => {};
+    let unsubscribeVisits = () => {};
 
     if (doctor.role === "patient") {
       // For patient, we only need to load their own reports, prescriptions, checks
@@ -152,6 +154,13 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
         const checksData: SymptomCheck[] = [];
         snapshot.forEach((doc) => checksData.push(doc.data() as SymptomCheck));
         setSymptomHistory(checksData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+      });
+
+      const visitsQuery = query(collection(db, "visits"), where("patientId", "==", doctor.id));
+      unsubscribeVisits = onSnapshot(visitsQuery, (snapshot) => {
+        const visitsData: any[] = [];
+        snapshot.forEach((doc) => visitsData.push(doc.data()));
+        setVisits(visitsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       });
       
     } else {
@@ -208,6 +217,13 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
         snapshot.forEach((doc) => checksData.push(doc.data() as SymptomCheck));
         setSymptomHistory(checksData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       }, (error) => handleFirestoreError(error, OperationType.LIST, "symptomChecks"));
+
+      const visitsQuery = query(collection(db, "visits"), where("doctorId", "==", doctor.id));
+      unsubscribeVisits = onSnapshot(visitsQuery, (snapshot) => {
+        const visitsData: any[] = [];
+        snapshot.forEach((doc) => visitsData.push(doc.data()));
+        setVisits(visitsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+      }, (error) => handleFirestoreError(error, OperationType.LIST, "visits"));
     }
 
     return () => {
@@ -215,8 +231,9 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
       unsubscribeReports();
       unsubscribePrescriptions();
       unsubscribeSymptomChecks();
+      unsubscribeVisits();
     };
-  }, [doctor?.id, doctor?.role, setPatients, setReports, setPrescriptions, setAnalyzedReports, setSymptomHistory]);
+  }, [doctor?.id, doctor?.role, setPatients, setReports, setPrescriptions, setAnalyzedReports, setSymptomHistory, setVisits]);
 
   return <>{children}</>;
 }

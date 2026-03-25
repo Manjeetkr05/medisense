@@ -4,8 +4,9 @@ import 'leaflet/dist/leaflet.css';
 import { Icon } from 'leaflet';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
-import { MapPin, Phone, Search, Navigation } from 'lucide-react';
+import { MapPin, Phone, Search, Navigation, Info } from 'lucide-react';
 import { Input } from '../components/ui/input';
+import { useStore } from '../store/useStore';
 
 const userIcon = new Icon({
   iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
@@ -61,6 +62,11 @@ export default function SpecialistFinder() {
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  
+  const { visits, doctor, activePatientId } = useStore();
+  
+  // Get recommendation from latest visit
+  const recommendation = visits[0]?.recommendedSpecialist;
 
   const fetchFacilities = useCallback(async (lat: number, lon: number) => {
     setLoading(true);
@@ -168,6 +174,30 @@ out body center;`;
           <p className="text-slate-500">Locate healthcare professionals in your vicinity</p>
         </div>
       </div>
+
+      {recommendation && (
+        <div className="bg-teal-50 border border-teal-100 p-4 rounded-xl flex items-center justify-between gap-4 animate-in slide-in-from-top duration-500">
+           <div className="flex items-center gap-3">
+             <div className="bg-teal-100 p-2 rounded-lg text-teal-700">
+               <Info size={20} />
+             </div>
+             <div>
+               <p className="text-sm font-bold text-teal-900">AI Recommendation Found</p>
+               <p className="text-xs text-teal-700">The latest clinical analysis suggests consulting a <strong>{recommendation}</strong>.</p>
+             </div>
+           </div>
+           <Button 
+             size="sm" 
+             className="bg-teal-600 hover:bg-teal-700 text-white border-none shrink-0"
+             onClick={() => {
+               setCitySearch(recommendation);
+               // Trigger search logic if needed, or just set the input
+             }}
+           >
+             Search for {recommendation}
+           </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-1 space-y-4 flex flex-col h-[600px]">
