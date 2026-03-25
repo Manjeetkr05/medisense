@@ -15,11 +15,12 @@ import {
   AlertOctagon,
   Pill,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Info
 } from "lucide-react";
 import { useStore } from "../store/useStore";
 import { predictDiseases } from "../lib/gemini";
-import { PredictionResult } from "../types";
+import { PredictionResult, Visit } from "../types";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import {
@@ -38,9 +39,10 @@ export default function SymptomChecker() {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<PredictionResult | null>(null);
   const [error, setError] = useState("");
+  const [fallbackNotice, setFallbackNotice] = useState("");
   const [soapExpanded, setSoapExpanded] = useState(false);
 
-  const { patients, activePatientId, setActivePatient, addSymptomCheck, addPrescription } = useStore();
+  const { patients, activePatientId, setActivePatient, addSymptomCheck, addVisit, addPrescription } = useStore();
   const [selectedDiagnosis, setSelectedDiagnosis] = useState<string | null>(null);
   const [saveLoading, setSaveLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -61,6 +63,7 @@ export default function SymptomChecker() {
 
     setLoading(true);
     setError("");
+    setFallbackNotice("");
     setResults(null);
     setSelectedDiagnosis(null);
     setSaveSuccess(false);
@@ -72,10 +75,12 @@ export default function SymptomChecker() {
 
     try {
       const prediction = await predictDiseases(symptoms, patientInfo);
+      if (prediction?._usedFallbackModel) {
+        setFallbackNotice(prediction._fallbackNotice || "Results generated using fallback model due to quota limits.");
+      }
       setResults(prediction);
     } catch (err: any) {
       console.error('Symptom checking error:', err);
-      // Ensure the error message is visible!
       setError(err.message || "Failed to analyze symptoms. Please try again.");
     } finally {
       setLoading(false);
@@ -101,6 +106,7 @@ export default function SymptomChecker() {
     if (score <= 60) return "bg-yellow-50 border-yellow-200";
     return "bg-red-50 border-red-200";
   };
+
   const handleSaveVisit = async () => {
     if (!results || !activePatientId || !selectedDiagnosis) return;
 
@@ -108,9 +114,40 @@ export default function SymptomChecker() {
     const visitId = `visit-${Date.now()}`;
     const timestamp = new Date().toISOString();
     const patient = patients.find(p => p.id === activePatientId);
+    const severity = results.riskScore > 70 ? "High" : (results.riskScore > 30 ? "Medium" : "Low");
 
     try {
-      // 1. Save Symptom Check / Visit
+      // 1. Save full Visit record to top-level visits collection
+      const visitData: Visit = {
+        id: visitId,
+        patientId: activePatientId,
+        doctorId: "", // will be set by store
+        patientMrn: patient?.mrn || "",
+        date: timestamp,
+        symptoms,
+        diagnosis: selectedDiagnosis,
+        severity,
+        emergencyAlert: results.emergencyAlert,
+        clinicalSummary: results.clinicalSummary,
+        riskScore: results.riskScore,
+        redFlags: results.redFlags || [],
+        differentialChecklist: results.differentialChecklist || [],
+        suggestedInvestigations: results.suggestedInvestigations || [],
+        soapNote: results.soapNote,
+        prescriptionSuggestions: results.prescriptionSuggestions || [],
+        patientEducationNote: results.patientEducationNote || "",
+        recommendedSpecialist: results.recommendedSpecialist || "",
+        disclaimer: results.disclaimer || "",
+        metadata: {
+          ai_confidence: 0.85,
+          risk_score: results.riskScore,
+          version: "2.0"
+        }
+      };
+
+      await addVisit(visitData);
+
+      // 2. Also save legacy symptom check
       await addSymptomCheck({
         id: visitId,
         visitId: visitId,
@@ -119,37 +156,17 @@ export default function SymptomChecker() {
         symptoms,
         prediction: results,
         selectedDiagnosis,
-        severity: results.riskScore > 70 ? "High" : (results.riskScore > 30 ? "Medium" : "Low"),
+        severity,
         confirmedAt: timestamp,
         metadata: {
-          ai_confidence: 0.85, // Placeholder for AI confidence
+          ai_confidence: 0.85,
           risk_score: results.riskScore,
           version: "2.0"
         }
       } as any);
 
-      // 2. Save Suggested Prescriptions (structured)
-      if (results.prescriptionSuggestions?.length > 0) {
-        await addPrescription({
-          id: `rx-${Date.now()}`,
-          patientId: activePatientId,
-          visitId: visitId,
-          date: timestamp,
-          diagnosis: selectedDiagnosis,
-          medications: results.prescriptionSuggestions.map(med => ({
-            name: med.genericName,
-            dosage: med.dosage,
-            frequency: med.frequency,
-            duration: med.duration,
-            instructions: ""
-          })),
-          instructions: results.patientEducationNote
-        } as any);
-      }
-
       setSaveSuccess(true);
       
-      const severity = results.riskScore > 70 ? "High" : (results.riskScore > 30 ? "Medium" : "Low");
       if (severity === "High" && window.confirm("This is a HIGH SEVERITY case. Would you like to use the Specialist Finder to locate a nearby expert?")) {
         navigate("/specialist-finder", { state: { diagnosis: selectedDiagnosis } });
       } else {
@@ -161,6 +178,7 @@ export default function SymptomChecker() {
       setSaveLoading(false);
     }
   };
+
   return (
     <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-500">
       <div className="flex items-center gap-3 mb-8">
@@ -236,6 +254,12 @@ export default function SymptomChecker() {
               <div className="flex items-center gap-2 text-red-600 bg-red-50 p-3 rounded-lg text-sm border border-red-100">
                 <AlertTriangle size={16} />
                 {error}
+              </div>
+            )}
+            {fallbackNotice && (
+              <div className="flex items-center gap-2 text-amber-700 bg-amber-50 p-3 rounded-lg text-sm border border-amber-200">
+                <Info size={16} />
+                {fallbackNotice}
               </div>
             )}
           </form>

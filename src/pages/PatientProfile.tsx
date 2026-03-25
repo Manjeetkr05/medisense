@@ -27,8 +27,8 @@ import {
   History as HistoryIcon,
 } from "lucide-react";
 import { generateReport, generatePrescription, analyzeMedicalReport } from "../lib/gemini";
-import { Vital, MedicationItem } from "../types";
-import { collection, query, onSnapshot, orderBy } from "firebase/firestore";
+import { Vital, MedicationItem, Visit } from "../types";
+import { collection, query, onSnapshot, orderBy, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import jsPDF from "jspdf";
@@ -37,7 +37,7 @@ import autoTable from "jspdf-autotable";
 export default function PatientProfile() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { doctor, patients, updatePatient, addReport, reports, symptomHistory, prescriptions, addPrescription, analyzedReports, addAnalyzedReport, addVital } = useStore();
+  const { doctor, patients, updatePatient, addReport, reports, symptomHistory, prescriptions, addPrescription, analyzedReports, addAnalyzedReport, addVital, visits, setVisits } = useStore();
   
   const patient = patients.find((p) => p.id === id);
   
@@ -71,6 +71,7 @@ export default function PatientProfile() {
     bpSys: "120", bpDia: "80", hr: 75, temp: 37.0, spo2: 98, bloodSugar: 100, weight: 70.0
   });
 
+  // Fetch vitals from Firestore
   useEffect(() => {
     if (!patient) return;
     const vitalsRef = collection(db, "patients", patient.id, "vitals");
@@ -79,6 +80,19 @@ export default function PatientProfile() {
       const data: Vital[] = [];
       snapshot.forEach(doc => data.push(doc.data() as Vital));
       setLocalVitals(data);
+    });
+    return () => unsub();
+  }, [patient?.id]);
+
+  // Fetch visits from Firestore
+  useEffect(() => {
+    if (!patient) return;
+    const visitsRef = collection(db, "visits");
+    const q = query(visitsRef, where("patientId", "==", patient.id), orderBy("date", "desc"));
+    const unsub = onSnapshot(q, (snapshot) => {
+      const data: Visit[] = [];
+      snapshot.forEach(doc => data.push(doc.data() as Visit));
+      setVisits(data);
     });
     return () => unsub();
   }, [patient?.id]);
@@ -105,24 +119,64 @@ export default function PatientProfile() {
     setIsEditing(false);
   };
 
+  const patientVisits = visits.filter(v => v.patientId === patient.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
   const handleGenerateReport = async () => {
     setIsGenerating(true);
     try {
-      const recentCheck = patientChecks[0];
-      const diagnosis = recentCheck ? recentCheck.prediction?.differentialChecklist?.[0]?.condition || "Pending Evaluation" : "Pending Evaluation";
-      
-      const reportContent = await generateReport({
-        name: patient.name,
-        age: patient.age,
-        gender: patient.gender,
-        chiefComplaints: formData.chiefComplaints,
-        medicalHistory: formData.medicalHistory,
-        allergies: formData.allergies,
-        recentSymptoms: recentCheck?.symptoms || "None recorded",
-        diagnosis: diagnosis
-      });
+      const latestVisit = patientVisits[0];
 
-      setPendingReport({ content: reportContent, diagnosis });
+      if (latestVisit) {
+        // Use saved visit data — no AI call needed
+        const soap = latestVisit.soapNote;
+        const reportContent = [
+          `CLINICAL REPORT — ${patient.name} (MRN: ${patient.mrn})`,
+          `Date: ${new Date(latestVisit.date).toLocaleString()}`,
+          `Age/Gender: ${patient.age} / ${patient.gender}`,
+          `Diagnosis: ${latestVisit.diagnosis}`,
+          `Risk Score: ${latestVisit.riskScore}/100 (${latestVisit.severity})`,
+          ``,
+          `=== CLINICAL SUMMARY ===`,
+          latestVisit.clinicalSummary,
+          ``,
+          `=== SOAP NOTE ===`,
+          `SUBJECTIVE:`,
+          soap?.Subjective || 'N/A',
+          ``,
+          `OBJECTIVE:`,
+          soap?.Objective || 'N/A',
+          ``,
+          `ASSESSMENT:`,
+          soap?.Assessment || 'N/A',
+          ``,
+          `PLAN:`,
+          soap?.Plan || 'N/A',
+          ``,
+          latestVisit.redFlags?.length > 0 ? `=== RED FLAGS ===\n${latestVisit.redFlags.join('\n')}` : '',
+          ``,
+          latestVisit.suggestedInvestigations?.length > 0 ? `=== SUGGESTED INVESTIGATIONS ===\n${latestVisit.suggestedInvestigations.map(inv => `• ${inv.test} (${inv.priority}): ${inv.reason}`).join('\n')}` : '',
+          ``,
+          `=== PATIENT EDUCATION ===`,
+          latestVisit.patientEducationNote || 'N/A',
+          ``,
+          `---`,
+          `Generated from saved visit data by MediSense Pro.`,
+          `This is a documentation aid. Final clinical decision belongs to the treating physician.`
+        ].filter(Boolean).join('\n');
+
+        setPendingReport({ content: reportContent, diagnosis: latestVisit.diagnosis });
+      } else {
+        // Fallback: use AI if no visit data
+        const recentCheck = patientChecks[0];
+        const diagnosis = recentCheck ? recentCheck.prediction?.differentialChecklist?.[0]?.condition || "Pending Evaluation" : "Pending Evaluation";
+        const reportContent = await generateReport({
+          name: patient.name, age: patient.age, gender: patient.gender,
+          chiefComplaints: formData.chiefComplaints, medicalHistory: formData.medicalHistory,
+          allergies: formData.allergies, recentSymptoms: recentCheck?.symptoms || "None recorded",
+          diagnosis
+        });
+        setPendingReport({ content: reportContent, diagnosis });
+      }
     } catch (error) {
       console.error("Failed to generate report", error);
     } finally {
@@ -146,22 +200,36 @@ export default function PatientProfile() {
   const handleGeneratePrescription = async () => {
     setIsGeneratingPrescription(true);
     try {
-      const recentCheck = patientChecks[0];
-      const diagnosis = recentCheck ? recentCheck.prediction?.differentialChecklist?.[0]?.condition || "Pending Evaluation" : "Pending Evaluation";
-      
-      const prescriptionData = await generatePrescription({
-        name: patient.name,
-        age: patient.age,
-        gender: patient.gender,
-        allergies: formData.allergies,
-        diagnosis: diagnosis
-      });
+      const latestVisit = patientVisits[0];
 
-      setPendingPrescription({
-        medications: prescriptionData.medications,
-        instructions: prescriptionData.instructions,
-        diagnosis: diagnosis
-      });
+      if (latestVisit && latestVisit.prescriptionSuggestions?.length > 0) {
+        // Use saved visit prescription suggestions — no AI call needed
+        const medications = latestVisit.prescriptionSuggestions.map(med => ({
+          name: med.genericName,
+          dosage: med.dosage,
+          frequency: med.frequency,
+          duration: med.duration,
+          instructions: ""
+        }));
+        setPendingPrescription({
+          medications,
+          instructions: latestVisit.patientEducationNote || "Follow up as advised.",
+          diagnosis: latestVisit.diagnosis
+        });
+      } else {
+        // Fallback: use AI if no visit data
+        const recentCheck = patientChecks[0];
+        const diagnosis = recentCheck ? recentCheck.prediction?.differentialChecklist?.[0]?.condition || "Pending Evaluation" : "Pending Evaluation";
+        const prescriptionData = await generatePrescription({
+          name: patient.name, age: patient.age, gender: patient.gender,
+          allergies: formData.allergies, diagnosis
+        });
+        setPendingPrescription({
+          medications: prescriptionData.medications,
+          instructions: prescriptionData.instructions,
+          diagnosis
+        });
+      }
     } catch (error) {
       console.error("Failed to generate prescription", error);
     } finally {
@@ -728,70 +796,83 @@ export default function PatientProfile() {
             <Card className="shadow-sm border-slate-200/60">
               <CardHeader className="pb-4 border-b border-slate-100">
                 <CardTitle className="text-lg">Clinical Timeline</CardTitle>
-                <CardDescription>Comprehensive history of visits and reports.</CardDescription>
+                <CardDescription>Comprehensive history of visits from Firestore.</CardDescription>
               </CardHeader>
               <CardContent className="pt-6">
-                {patientReports.length === 0 && patientChecks.length === 0 ? (
+                {patientVisits.length === 0 ? (
                   <div className="text-center py-12 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
                     <HistoryIcon className="mx-auto h-10 w-10 text-slate-300 mb-3" />
                     <p className="font-medium">No clinical history found</p>
                     <p className="text-sm mt-1">Visit history will appear here after clinical analysis.</p>
                   </div>
                 ) : (
-                  <div className="relative space-y-8 before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 before:to-transparent">
-                    {/* Combine and sort visits/reports by date */}
-                    {[...patientReports, ...patientChecks]
-                      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                      .map((item, idx) => {
-                        const isVisit = 'symptoms' in item;
-                        return (
-                          <div key={item.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group">
-                            {/* Dot */}
-                            <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white bg-white shadow-md shadow-slate-200 shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10">
-                              {isVisit ? <Stethoscope className="w-5 h-5 text-teal-600" /> : <FileText className="w-5 h-5 text-blue-600" />}
+                  <div className="space-y-6">
+                    {patientVisits.map((visit) => (
+                      <div key={visit.id} className="p-5 rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md hover:border-slate-300">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                          <time className="font-mono text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-100 uppercase tracking-wider">
+                            {new Date(visit.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                          </time>
+                          <div className="flex items-center gap-2">
+                            <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border ${visit.severity === 'High' ? 'text-red-700 bg-red-50 border-red-100' : visit.severity === 'Medium' ? 'text-yellow-700 bg-yellow-50 border-yellow-100' : 'text-green-700 bg-green-50 border-green-100'}`}>
+                              {visit.severity}
+                            </span>
+                            <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border text-blue-700 bg-blue-50 border-blue-100">
+                              Risk: {visit.riskScore}/100
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-slate-900 font-bold text-lg mb-2 flex items-center gap-2">
+                          <Stethoscope className="w-5 h-5 text-teal-600 shrink-0" />
+                          {visit.diagnosis}
+                        </div>
+                        <p className="text-sm text-slate-600 mb-3 leading-relaxed">{visit.clinicalSummary}</p>
+                        <div className="flex flex-wrap gap-1 mb-3">
+                          {visit.symptoms.split(',').map((s: string, i: number) => (
+                            <span key={i} className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">
+                              {s.trim()}
+                            </span>
+                          ))}
+                        </div>
+                        {visit.redFlags?.length > 0 && (
+                          <div className="mb-3 p-2 bg-red-50 border border-red-100 rounded-lg">
+                            <h5 className="text-xs font-bold text-red-800 mb-1 flex items-center gap-1"><AlertTriangle size={12} /> Red Flags</h5>
+                            <ul className="list-disc pl-4 text-xs text-red-700 space-y-0.5">
+                              {visit.redFlags.map((flag, idx) => <li key={idx}>{flag}</li>)}
+                            </ul>
+                          </div>
+                        )}
+                        {visit.soapNote && (
+                          <div className="grid grid-cols-2 gap-2 mt-3">
+                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
+                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Subjective</h6>
+                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Subjective}</p>
                             </div>
-                            {/* Card */}
-                            <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md hover:border-slate-300">
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                                <time className="font-mono text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-100 uppercase tracking-wider">
-                                  {new Date(item.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                                </time>
-                                <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border ${isVisit ? 'text-teal-700 bg-teal-50 border-teal-100' : 'text-blue-700 bg-blue-50 border-blue-100'}`}>
-                                  {isVisit ? 'Visit Record' : 'Clinical Summary'}
-                                </span>
-                              </div>
-                              <div className="text-slate-900 font-bold text-base mb-1">
-                                {isVisit ? (item as any).selectedDiagnosis || (item as any).prediction?.differentialChecklist[0]?.condition : item.diagnosis}
-                              </div>
-                              {isVisit ? (
-                                <div className="space-y-2">
-                                  <div className="flex flex-wrap gap-1">
-                                    {(item as any).symptoms.split(',').map((s: string, i: number) => (
-                                      <span key={i} className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">
-                                        {s.trim()}
-                                      </span>
-                                    ))}
-                                  </div>
-                                  <div className="flex items-center gap-2 text-xs font-semibold">
-                                    <span className={`px-1.5 py-0.5 rounded ${(item as any).severity === 'High' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                                      {(item as any).severity || 'Review Required'}
-                                    </span>
-                                    <span className="text-slate-400">•</span>
-                                    <span className="text-slate-500">AI Confidence: {(item as any).metadata?.ai_confidence ? ((item as any).metadata.ai_confidence * 100).toFixed(0) + '%' : 'N/A'}</span>
-                                  </div>
-                                </div>
-                              ) : (
-                                <p className="text-sm text-slate-600 line-clamp-2 italic">
-                                  {item.content.substring(0, 100)}...
-                                </p>
-                              )}
-                              <Button variant="ghost" size="sm" className="w-full mt-3 h-8 text-xs font-bold border-t border-slate-50 pt-3 text-teal-700 hover:text-teal-800 hover:bg-teal-50 rounded-none">
-                                View Full Details
-                              </Button>
+                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
+                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Assessment</h6>
+                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Assessment}</p>
+                            </div>
+                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
+                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Objective</h6>
+                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Objective}</p>
+                            </div>
+                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
+                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Plan</h6>
+                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Plan}</p>
                             </div>
                           </div>
-                        );
-                      })}
+                        )}
+                        {visit.suggestedInvestigations?.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {visit.suggestedInvestigations.map((inv, idx) => (
+                              <span key={idx} className={`text-[10px] px-2 py-0.5 rounded border ${inv.priority === 'High' ? 'bg-red-50 text-red-700 border-red-100' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                                {inv.test}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </CardContent>

@@ -9,32 +9,51 @@ if (!apiKey) {
 }
 const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 5, initialDelay = 2000): Promise<T> {
+const PRIMARY_MODEL = "gemini-2.5-flash";
+const FALLBACK_MODEL = "gemini-2.0-flash";
+
+interface RetryOptions {
+  maxRetries?: number;
+  initialDelay?: number;
+  enableFallback?: boolean;
+}
+
+async function withRetry<T>(
+  fn: (model: string) => Promise<T>,
+  options: RetryOptions = {}
+): Promise<{ result: T; usedFallback: boolean }> {
+  const { maxRetries = 5, initialDelay = 2000, enableFallback = true } = options;
   let lastError: any;
+  let currentModel = PRIMARY_MODEL;
+
   for (let i = 0; i < maxRetries; i++) {
     try {
-      return await fn();
+      const result = await fn(currentModel);
+      return { result, usedFallback: currentModel !== PRIMARY_MODEL };
     } catch (error: any) {
       lastError = error;
-      console.error(`Gemini API Error (Attempt ${i + 1}/${maxRetries}):`, error);
-      
+      console.error(`Gemini API Error (Attempt ${i + 1}/${maxRetries}, model: ${currentModel}):`, error);
+
       const errorMessage = (error?.message || "").toLowerCase();
-      // Expanded detection for both 429 status and text-based quota errors
-      const isRateLimit = 
-        errorMessage.includes("429") || 
-        errorMessage.includes("quota") || 
+      const isRateLimit =
+        errorMessage.includes("429") ||
+        errorMessage.includes("quota") ||
         errorMessage.includes("resource_exhausted") ||
         error?.status === 429 ||
         error?.code === 429;
-      
+
       if (isRateLimit && i < maxRetries - 1) {
-        // More aggressive exponential backoff to handle free tier 20-30s cooldowns
+        // On the 3rd retry, switch to fallback model
+        if (enableFallback && i >= 2 && currentModel === PRIMARY_MODEL) {
+          currentModel = FALLBACK_MODEL;
+          console.warn(`Switching to fallback model: ${FALLBACK_MODEL}`);
+        }
         const delay = initialDelay * Math.pow(2, i);
-        console.warn(`Gemini API rate limit or quota hit. Waiting ${delay}ms before retry...`);
+        console.warn(`Gemini API rate limit hit. Waiting ${delay}ms before retry...`);
         await new Promise(resolve => setTimeout(resolve, delay));
         continue;
       }
-      
+
       // If it's a permanent error (like 401 or 403), throw immediately
       throw error;
     }
@@ -56,10 +75,25 @@ function parseGeminiJsonResponse<T>(rawText: string): T {
   }
 }
 
+function formatQuotaError(error: any): string {
+  const errorMessage = (error?.message || "").toLowerCase();
+  const isRateLimit =
+    errorMessage.includes("429") ||
+    errorMessage.includes("quota") ||
+    errorMessage.includes("resource_exhausted") ||
+    error?.status === 429 ||
+    error?.code === 429;
+
+  if (isRateLimit) {
+    return "AI service quota exceeded. The free tier limit has been reached. Please wait a minute and try again, or upgrade to a paid plan for higher limits.";
+  }
+  return error?.message || "An unknown error occurred during AI analysis.";
+}
+
 export async function predictDiseases(symptoms: string, patientInfo?: string) {
   try {
-    const response = await withRetry(() => ai.models.generateContent({
-      model: "gemini-2.5-flash",
+    const { result: response, usedFallback } = await withRetry((model) => ai.models.generateContent({
+      model,
       contents: `Patient Info: ${patientInfo || "Not provided"}\nSymptoms: ${symptoms}`,
       config: {
         systemInstruction: `YOU ARE:
@@ -153,7 +187,12 @@ Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". 
     }));
 
     if (response.text) {
-      return parseGeminiJsonResponse<any>(response.text);
+      const parsed = parseGeminiJsonResponse<any>(response.text);
+      if (usedFallback) {
+        parsed._usedFallbackModel = true;
+        parsed._fallbackNotice = "Results generated using fallback model (gemini-2.0-flash) due to quota limits on the primary model.";
+      }
+      return parsed;
     }
     return null;
   } catch (error: any) {
@@ -163,14 +202,14 @@ Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". 
     } else if (!apiKey) {
       throw new Error("Missing Gemini API Key. Please add VITE_GEMINI_API_KEY to your .env file and restart the dev server.");
     }
-    throw new Error(error?.message || "Unknown error occurred during clinical analysis.");
+    throw new Error(formatQuotaError(error));
   }
 }
 
 export async function generateHealthTip() {
   try {
-    const response = await withRetry(() => ai.models.generateContent({
-      model: "gemini-2.5-flash",
+    const { result: response } = await withRetry((model) => ai.models.generateContent({
+      model,
       contents:
         "Provide a short, actionable clinical insight or best practice reminder for a doctor. Keep it under 2 sentences.",
       config: {
@@ -190,7 +229,7 @@ export async function generateHealthTip() {
 
 export function createChatSession() {
   return ai.chats.create({
-    model: "gemini-2.5-flash",
+    model: PRIMARY_MODEL,
     config: {
       systemInstruction:
         "You are MediSense, an AI clinical assistant for doctors. You provide structured, safe, and evidence-based medical information, differential diagnoses, and treatment guidelines. Use professional medical terminology. Remind the doctor to verify with clinical judgment.",
@@ -200,8 +239,8 @@ export function createChatSession() {
 
 export async function generateReport(patientData: any) {
   try {
-    const response = await withRetry(() => ai.models.generateContent({
-      model: "gemini-2.5-flash",
+    const { result: response } = await withRetry((model) => ai.models.generateContent({
+      model,
       contents: `Generate a professional clinical summary report for the following patient based on the provided details.
       
       Name: ${patientData.name}
@@ -226,8 +265,8 @@ export async function generateReport(patientData: any) {
 
 export async function generatePrescription(patientData: any) {
   try {
-    const response = await withRetry(() => ai.models.generateContent({
-      model: "gemini-2.5-flash",
+    const { result: response } = await withRetry((model) => ai.models.generateContent({
+      model,
       contents: `Suggest a standard prescription for the following patient based on their diagnosis and details.
       
       Name: ${patientData.name}
@@ -298,8 +337,8 @@ export async function analyzeMedicalReport(file: File) {
   }
 
   try {
-    const response = await withRetry(() => ai.models.generateContent({
-      model: "gemini-2.5-flash",
+    const { result: response } = await withRetry((model) => ai.models.generateContent({
+      model,
       contents: promptContent,
       config: {
         systemInstruction: "You are an expert clinical pathologist and AI medical report analyzer. Extract requested structured information accurately.",

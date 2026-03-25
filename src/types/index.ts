@@ -63,9 +63,17 @@ export interface Visit {
   symptoms: string;
   diagnosis: string;
   severity: string;
+  emergencyAlert: boolean;
+  clinicalSummary: string;
+  riskScore: number;
+  redFlags: string[];
+  differentialChecklist: Differential[];
+  suggestedInvestigations: Investigation[];
   soapNote: SoapNote;
-  investigations: Investigation[];
-  prescriptions: Prescription[];
+  prescriptionSuggestions: PrescriptionSuggestion[];
+  patientEducationNote: string;
+  recommendedSpecialist?: string;
+  disclaimer?: string;
   metadata: {
     ai_confidence: number;
     risk_score: number;

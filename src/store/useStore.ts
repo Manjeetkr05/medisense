@@ -9,7 +9,8 @@ import {
   Report,
   Prescription,
   AnalyzedReport,
-  Vital
+  Vital,
+  Visit
 } from "../types";
 import { db, handleFirestoreError, OperationType } from "../firebase";
 import { doc, setDoc, updateDoc } from "firebase/firestore";
@@ -25,6 +26,7 @@ interface AppState {
   prescriptions: Prescription[];
   analyzedReports: AnalyzedReport[];
   vitals: Vital[];
+  visits: Visit[];
   isAuthReady: boolean;
   setAuthReady: (ready: boolean) => void;
   login: (doctor: Doctor) => void;
@@ -35,6 +37,7 @@ interface AppState {
   setAnalyzedReports: (analyzedReports: AnalyzedReport[]) => void;
   setSymptomHistory: (history: SymptomCheck[]) => void;
   setVitals: (vitals: Vital[]) => void;
+  setVisits: (visits: Visit[]) => void;
   addPatient: (patient: Patient) => Promise<void>;
   updatePatient: (id: string, updates: Partial<Patient>) => Promise<void>;
   setActivePatient: (id: string | null) => void;
@@ -48,6 +51,7 @@ interface AppState {
   deletePrescription: (id: string, patientId: string) => Promise<void>;
   addAnalyzedReport: (report: AnalyzedReport) => Promise<void>;
   addVital: (vital: Vital) => Promise<void>;
+  addVisit: (visit: Visit) => Promise<void>;
 }
 
 export const useStore = create<AppState>()(
@@ -63,6 +67,7 @@ export const useStore = create<AppState>()(
       prescriptions: [],
       analyzedReports: [],
       vitals: [],
+      visits: [],
       isAuthReady: false,
       setAuthReady: (ready) => set({ isAuthReady: ready }),
       login: (doctor) => set({ doctor }),
@@ -77,6 +82,7 @@ export const useStore = create<AppState>()(
           prescriptions: [],
           analyzedReports: [],
           vitals: [],
+          visits: [],
           patients: [],
         }),
       setPatients: (patients) => set({ patients }),
@@ -85,6 +91,7 @@ export const useStore = create<AppState>()(
       setAnalyzedReports: (analyzedReports) => set({ analyzedReports }),
       setSymptomHistory: (symptomHistory) => set({ symptomHistory }),
       setVitals: (vitals) => set({ vitals }),
+      setVisits: (visits) => set({ visits }),
       addPatient: async (patient) => {
         const doctorId = get().doctor?.id;
         if (!doctorId) throw new Error("Not logged in. Please log in first.");
@@ -120,12 +127,9 @@ export const useStore = create<AppState>()(
         set((state) => ({ symptomHistory: [newCheck, ...state.symptomHistory] }));
         
         try {
-          // Save to top-level for legacy support/global history
           await setDoc(doc(db, "symptomChecks", newCheck.id), newCheck);
-          // Save to nested visit structure
-          await setDoc(doc(db, "patients", newCheck.patientId, "visits", newCheck.visitId || newCheck.id), newCheck);
         } catch (error) {
-          handleFirestoreError(error, OperationType.CREATE, "visits");
+          handleFirestoreError(error, OperationType.CREATE, "symptomChecks");
         }
       },
       addChatMessage: (message) =>
@@ -232,6 +236,20 @@ export const useStore = create<AppState>()(
           await setDoc(doc(db, "patients", newVital.patientId, "vitals", newVital.id), newVital);
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "vitals");
+        }
+      },
+      addVisit: async (visit) => {
+        const doctorId = get().doctor?.id;
+        if (!doctorId) return;
+
+        const newVisit = { ...visit, doctorId };
+        set((state) => ({ visits: [newVisit, ...state.visits] }));
+
+        try {
+          // Save to top-level visits collection
+          await setDoc(doc(db, "visits", newVisit.id), newVisit);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.CREATE, "visits");
         }
       },
     }),
