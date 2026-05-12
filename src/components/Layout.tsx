@@ -37,22 +37,14 @@ export default function Layout() {
     navigate("/");
   };
 
-  const navItems = doctor?.role === 'patient' 
-    ? [
-        { name: "My Portal", path: "/patient-portal", icon: Activity },
-        { name: "Find Specialist", path: "/specialists", icon: MapPin },
-        { name: "About", path: "/about", icon: Info },
-      ]
-    : [
-        { name: "Dashboard", path: "/dashboard", icon: Activity },
-        { name: "Patients", path: "/patients", icon: Users },
-        { name: "Clinical Analysis", path: "/symptom-checker", icon: HeartPulse },
-        { name: "AI Assistant", path: "/chatbot", icon: MessageSquare },
-        { name: "Find Specialist", path: "/specialists", icon: MapPin },
-        { name: "Records", path: "/history", icon: History },
-        { name: "Analytics", path: "/analytics", icon: BarChart3 },
-        { name: "About", path: "/about", icon: Info },
-      ];
+  const navItems = [
+    { name: "Dashboard", path: "/dashboard", icon: Activity },
+    { name: "Patients", path: "/patients", icon: Users },
+    { name: "Clinical Analysis", path: "/symptom-checker", icon: HeartPulse },
+    { name: "Find Specialist", path: "/specialists", icon: MapPin },
+    { name: "Records", path: "/history", icon: History },
+    { name: "About", path: "/about", icon: Info },
+  ];
 
   if (doctor?.role === 'admin') {
     navItems.push({ name: "Admin Panel", path: "/admin", icon: Shield });
@@ -175,10 +167,10 @@ export default function Layout() {
             >
               <div className="hidden sm:flex flex-col items-end">
                 <span className="text-sm font-semibold text-slate-900">
-                  {doctor.role === 'patient' ? doctor.name : `Dr. ${doctor.name}`}
+                  {`Dr. ${doctor.name}`}
                 </span>
                 <span className="text-xs text-slate-500">
-                  {doctor.role === 'patient' ? "Patient" : (doctor.specialty || "General Practice")}
+                  {doctor.specialty || "General Practice"}
                 </span>
               </div>
               <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center text-teal-800 border-2 border-slate-200 shadow-sm">

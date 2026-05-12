@@ -266,15 +266,6 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            <div className="mt-6">
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => navigate("/analytics")}
-              >
-                View Detailed Analytics
-              </Button>
-            </div>
           </CardContent>
         </Card>
       </div>
