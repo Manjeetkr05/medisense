@@ -313,6 +313,12 @@ export default function PatientProfile() {
 
   const handleExportPDF = (specificVisit?: Visit) => {
     if (!patient) return;
+    const latestVisit = specificVisit || patientVisits[0];
+    const latestCheck = !specificVisit ? patientChecks[0] : null;
+    const latestPrescription = specificVisit 
+      ? patientPrescriptions.find(p => p.visitId === specificVisit.id) || patientPrescriptions[0]
+      : patientPrescriptions[0];
+
     const doc = new jsPDF();
     const primaryColor = [15, 118, 110]; // Teal-600
     const secondaryColor = [71, 85, 105]; // Slate-600
@@ -414,13 +420,6 @@ export default function PatientProfile() {
       currentY = (doc as any).lastAutoTable.finalY + 12;
     }
 
-    const latestVisit = specificVisit || patientVisits[0];
-    const latestCheck = !specificVisit ? patientChecks[0] : null;
-    const latestPrescription = specificVisit 
-      ? patientPrescriptions.find(p => p.visitId === specificVisit.id) || patientPrescriptions[0]
-      : patientPrescriptions[0];
-
-    // Priority 1: Use specific visit data if provided or available
     if (latestVisit) {
       if (currentY > 240) { doc.addPage(); currentY = 20; }
       
@@ -648,6 +647,7 @@ export default function PatientProfile() {
       const doc = new jsPDF();
       const primaryColor = [15, 118, 110]; // Teal-600
       const secondaryColor = [71, 85, 105]; // Slate-600
+      const textColor = [30, 41, 59]; // Slate-800
       let currentY = 15;
 
       // --- PAGE 1: PATIENT OVERVIEW & CLINICAL HISTORY ---
@@ -739,10 +739,10 @@ export default function PatientProfile() {
           doc.setTextColor(textColor[0], textColor[1], textColor[2]);
           doc.setFont(undefined, 'normal');
           
-          // Robust bullet splitting: handles newlines, sentences, and numbered lists (1. 2.)
+          // Robust bullet splitting: splits at newlines, sentence ends (avoiding e.g./i.e.), or before numbered items (1. 2.)
           const lines = (String(sec.content) || "")
-            .split(/\n|(?<=\.)\s+(?=[A-Z])|(?<=\d)\.\s+/)
-            .map(l => l.trim().replace(/^\d+\.\s*/, '')) // Remove leading numbers
+            .split(/\n|(?<!\b[eEiI]\.[gG]|i\.e|Dr|Mr|Mrs|Ms)\.\s+(?=[A-Z])|\s+(?=\d+\.\s+)/)
+            .map(l => l.trim().replace(/^\d+\.\s*/, '').replace(/\s+\d+$/, '')) // Remove leading/trailing numbers
             .filter(l => l.length > 2);
 
           lines.forEach(line => {
@@ -914,14 +914,23 @@ export default function PatientProfile() {
   // Utility to clean clinical text from noise and weird formatting
   const cleanClinicalText = (str: string) => {
     if (!str) return "";
-    // Remove weird character noise like "&" between letters or HTML entity residue
-    let cleaned = str.replace(/&([a-zA-Z0-9])/g, '$1').replace(/&/g, '');
+    let cleaned = String(str);
     
-    // Fix "T o t a l" style spacing: if more than 30% characters are spaces
-    const spaceCount = (cleaned.match(/\s/g) || []).length;
-    if (spaceCount > cleaned.length * 0.3 && cleaned.length > 10) {
-      cleaned = cleaned.replace(/\s/g, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+    // 1. Strict Whitelist: Only keep alphanumeric, spaces, and medical punctuation
+    // This removes ALL '&', '*', and weird characters at once
+    cleaned = cleaned.replace(/[^a-zA-Z0-9\s.,:/()\[\]%µ>-]/g, '');
+    
+    // 2. Fix spaced-out text (e.g., "T o t a l   W B C")
+    const charsOnly = cleaned.replace(/\s/g, '');
+    if (cleaned.length > 5 && cleaned.length > charsOnly.length * 1.5) {
+      cleaned = cleaned.replace(/\s{2,}/g, ' __W__ ');
+      cleaned = cleaned.replace(/([^\s])\s(?=[^\s])/g, '$1');
+      cleaned = cleaned.replace(/__W__/g, ' ');
     }
+
+    // 3. Final cleanup of any lingering symbols or artifacts
+    cleaned = cleaned.replace(/¼/g, 'µ'); 
+    
     return cleaned.replace(/\s\s+/g, ' ').trim();
   };
 
@@ -977,8 +986,10 @@ export default function PatientProfile() {
         doc.setFont(undefined, 'normal');
         report.extractedData.abnormalValues.forEach((val: string) => {
           if (currentY > 275) { doc.addPage(); currentY = 20; }
-          const cleanedVal = cleanClinicalText(val);
-          doc.text(`• ${cleanedVal}`, 22, currentY);
+          // Forced character cleaning at the last possible second
+          const raw = cleanClinicalText(val || "");
+          const finalStr = `• ${raw}`.replace(/&/g, '').replace(/Â/g, '').trim();
+          doc.text(finalStr, 22, currentY);
           currentY += 5;
         });
         currentY += 10;
