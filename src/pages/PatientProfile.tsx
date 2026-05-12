@@ -111,7 +111,6 @@ export default function PatientProfile() {
     const q = query(vitalsRef, orderBy("date", "desc"));
     const unsub = onSnapshot(q, (snapshot) => {
       const data: Vital[] = [];
-      snapshot.forEach(doc => data.push(doc.data() as Vital));
       snapshot.forEach(doc => data.push({ id: doc.id, ...doc.data() } as Vital));
       setLocalVitals(data);
     });
@@ -312,7 +311,8 @@ export default function PatientProfile() {
     }
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = (specificVisit?: Visit) => {
+    if (!patient) return;
     const doc = new jsPDF();
     const primaryColor = [15, 118, 110]; // Teal-600
     const secondaryColor = [71, 85, 105]; // Slate-600
@@ -413,11 +413,84 @@ export default function PatientProfile() {
       });
       currentY = (doc as any).lastAutoTable.finalY + 12;
     }
-    
-    const latestCheck = patientChecks[0];
-    const latestPrescription = patientPrescriptions[0];
 
-    if (latestCheck && latestCheck.prediction) {
+    const latestVisit = specificVisit || patientVisits[0];
+    const latestCheck = !specificVisit ? patientChecks[0] : null;
+    const latestPrescription = specificVisit 
+      ? patientPrescriptions.find(p => p.visitId === specificVisit.id) || patientPrescriptions[0]
+      : patientPrescriptions[0];
+
+    // Priority 1: Use specific visit data if provided or available
+    if (latestVisit) {
+      if (currentY > 240) { doc.addPage(); currentY = 20; }
+      
+      // Clinical Summary
+      doc.setFontSize(12);
+      doc.setFont(undefined, 'bold');
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.text("CLINICAL SUMMARY", 14, currentY);
+      currentY += 8;
+      
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'normal');
+      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+      
+      const summaryText = latestVisit.clinicalSummary || 'Clinical evaluation in progress.';
+      const summaryLines = summaryText.split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2);
+      summaryLines.forEach(line => {
+        let text = line;
+        if (!text.startsWith('•')) text = `• ${text}`;
+        const split = doc.splitTextToSize(text, 180);
+        doc.text(split, 14, currentY);
+        currentY += split.length * 5;
+      });
+      currentY += 4;
+
+      // Diagnosis Section
+      doc.setFont(undefined, 'bold');
+      doc.text(`Diagnosis: ${latestVisit.diagnosis}`, 14, currentY);
+      currentY += 12;
+
+      // SOAP Sections
+      const soap = latestVisit.soapNote;
+      if (soap) {
+        const soapItems = [
+          { label: "CLINICAL OBSERVATIONS", content: soap.Objective },
+          { label: "ASSESSMENT", content: soap.Assessment },
+          { label: "PLAN", content: soap.Plan }
+        ];
+
+        soapItems.forEach(item => {
+          if (!item.content) return;
+          if (currentY > 250) { doc.addPage(); currentY = 20; }
+          
+          doc.setFont(undefined, 'bold');
+          doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+          doc.text(item.label, 14, currentY);
+          currentY += 6;
+          
+          doc.setFont(undefined, 'normal');
+          doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+          
+          const rawLines = item.content.split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2);
+          rawLines.forEach(line => {
+            let text = line;
+            if (!text.startsWith('•') && !text.startsWith('-')) text = `• ${text}`;
+            else if (text.startsWith('-')) text = `• ${text.substring(1).trim()}`;
+
+            const splitContent = doc.splitTextToSize(text, 175);
+            for (let i = 0; i < splitContent.length; i++) {
+              if (currentY > 275) { doc.addPage(); currentY = 20; }
+              doc.text(splitContent[i], 18, currentY);
+              currentY += 5;
+            }
+          });
+          currentY += 4;
+        });
+      }
+    } 
+    // Priority 2: Fallback to raw symptom check if no visit saved yet
+    else if (latestCheck && latestCheck.prediction) {
       if (currentY > 240) { doc.addPage(); currentY = 20; }
       
       // Clinical Summary
@@ -434,37 +507,26 @@ export default function PatientProfile() {
       const summaryText = latestCheck.prediction.clinicalSummary || 'Clinical evaluation in progress.';
       const summaryLines = summaryText.split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2);
       summaryLines.forEach(line => {
-        let bulletLine = line;
-        if (!bulletLine.startsWith('•')) bulletLine = `• ${bulletLine}`;
-        const split = doc.splitTextToSize(bulletLine, 180);
+        let text = line;
+        if (!text.startsWith('•')) text = `• ${text}`;
+        const split = doc.splitTextToSize(text, 180);
         doc.text(split, 14, currentY);
         currentY += split.length * 5;
       });
       currentY += 4;
 
-      // Diagnosis Section (Provisional vs Confirmed)
+      // Diagnosis Section
       doc.setFont(undefined, 'bold');
-      const isConfirmed = !!latestPrescription;
-      const diagnosisText = isConfirmed 
-        ? `Doctor-Confirmed Diagnosis: ${latestPrescription.diagnosis}`
-        : `Provisional Diagnosis: ${latestCheck.prediction.differentialChecklist?.[0]?.condition || 'Under evaluation'}`;
-      
+      const diagnosisText = `Provisional Diagnosis: ${latestCheck.prediction.differentialChecklist?.[0]?.condition || 'Under evaluation'}`;
       doc.text(diagnosisText, 14, currentY);
       currentY += 12;
       
-      // SOAP Sections (Professional Format)
+      // SOAP Sections
       const soap = latestCheck.prediction.soapNote;
       if (soap) {
-        // Prepare Assessment content to include differentials
-        let assessmentContent = soap.Assessment || "";
-        if (!isConfirmed && latestCheck.prediction.differentialChecklist && latestCheck.prediction.differentialChecklist.length > 1) {
-          const differentials = latestCheck.prediction.differentialChecklist.slice(1).map(d => d.condition).join(', ');
-          assessmentContent += `\nDifferential diagnoses include: ${differentials}`;
-        }
-
         const soapItems = [
           { label: "CLINICAL OBSERVATIONS", content: soap.Objective },
-          { label: "ASSESSMENT", content: assessmentContent },
+          { label: "ASSESSMENT", content: soap.Assessment },
           { label: "PLAN", content: soap.Plan }
         ];
 
@@ -480,19 +542,12 @@ export default function PatientProfile() {
           doc.setFont(undefined, 'normal');
           doc.setTextColor(textColor[0], textColor[1], textColor[2]);
           
-          // Split by newline or period to create bullets
           const rawLines = item.content.split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2);
           rawLines.forEach(line => {
             let text = line;
-            // Standardize bullet points
             if (!text.startsWith('•') && !text.startsWith('-')) text = `• ${text}`;
             else if (text.startsWith('-')) text = `• ${text.substring(1).trim()}`;
             
-            // Realistic phrasing for observations if content is generic
-            if (item.label === "CLINICAL OBSERVATIONS" && (text.toLowerCase().includes("pending") || text.toLowerCase().includes("advised") || text.length < 5)) {
-              text = "• Clinical examination findings pending";
-            }
-
             const splitContent = doc.splitTextToSize(text, 175);
             for (let i = 0; i < splitContent.length; i++) {
               if (currentY > 275) { doc.addPage(); currentY = 20; }
@@ -584,7 +639,151 @@ export default function PatientProfile() {
       doc.text("Disclaimer: AI-generated clinical insights are for physician support only and must be clinically correlated before final decision making.", 14, 290);
     }
     
-    doc.save(`Clinical_Report_${patient.name.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`);
+  const handleExportFullRecordPDF = () => {
+    if (!patient) return;
+    const doc = new jsPDF();
+    const primaryColor = [15, 118, 110]; // Teal-600
+    const secondaryColor = [71, 85, 105]; // Slate-600
+    const textColor = [30, 41, 59]; // Slate-800
+    let currentY = 15;
+
+    // --- HEADER ---
+    doc.setFillColor(248, 250, 252);
+    doc.rect(0, 0, 210, 45, 'F');
+    doc.setFontSize(22);
+    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("MediSense Pro", 14, 20);
+    doc.setFontSize(10);
+    doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
+    doc.setFont(undefined, 'normal');
+    doc.text("COMPLETE MEDICAL DOSSIER", 14, 26);
+    doc.text(`MRN: ${patient.mrn}`, 14, 32);
+    doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 38);
+
+    doc.setFontSize(14);
+    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text(patient.name.toUpperCase(), 120, 22);
+    doc.setFontSize(10);
+    doc.setFont(undefined, 'normal');
+    doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 120, 28);
+    doc.text(`Contact: ${patient.contact || 'N/A'}`, 120, 34);
+    doc.text(`Blood Group: ${patient.bloodGroup || 'N/A'}`, 120, 40);
+
+    currentY = 55;
+
+    // --- SECTION: CLINICAL HISTORY ---
+    doc.setFontSize(16);
+    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("CLINICAL HISTORY & VISITS", 14, currentY);
+    currentY += 10;
+
+    patientVisits.forEach((visit, index) => {
+      if (currentY > 240) { doc.addPage(); currentY = 20; }
+      
+      doc.setFillColor(252, 253, 254);
+      doc.rect(14, currentY, 182, 8, 'F');
+      doc.setFontSize(11);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text(`VISIT ${index + 1}: ${new Date(visit.date).toLocaleDateString()}`, 16, currentY + 6);
+      currentY += 12;
+
+      doc.setFontSize(10);
+      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+      doc.text(`Diagnosis: ${visit.diagnosis}`, 14, currentY);
+      currentY += 6;
+
+      const summaryText = visit.clinicalSummary || 'N/A';
+      const summaryLines = doc.splitTextToSize(`Summary: ${summaryText}`, 180);
+      doc.setFont(undefined, 'normal');
+      doc.text(summaryLines, 14, currentY);
+      currentY += (summaryLines.length * 5) + 4;
+
+      if (visit.soapNote) {
+        const soap = visit.soapNote;
+        const soapText = [
+          `• Observations: ${soap.Objective || 'N/A'}`,
+          `• Assessment: ${soap.Assessment || 'N/A'}`,
+          `• Plan: ${soap.Plan || 'N/A'}`
+        ];
+        soapText.forEach(line => {
+          if (currentY > 260) { doc.addPage(); currentY = 20; }
+          const split = doc.splitTextToSize(line, 175);
+          doc.text(split, 18, currentY);
+          currentY += (split.length * 5);
+        });
+      }
+      currentY += 8;
+    });
+
+    // --- SECTION: ALL PRESCRIPTIONS ---
+    if (patientPrescriptions.length > 0) {
+      if (currentY > 230) { doc.addPage(); currentY = 20; }
+      doc.addPage(); currentY = 20; // New page for pharmacy section
+      doc.setFontSize(16);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("MEDICATION & PRESCRIPTIONS", 14, currentY);
+      currentY += 12;
+
+      patientPrescriptions.forEach((p, idx) => {
+        if (currentY > 240) { doc.addPage(); currentY = 20; }
+        doc.setFontSize(11);
+        doc.setFont(undefined, 'bold');
+        doc.text(`Rx Date: ${new Date(p.date).toLocaleDateString()} - ${p.diagnosis}`, 14, currentY);
+        currentY += 6;
+        
+        p.medications.forEach(m => {
+          if (currentY > 260) { doc.addPage(); currentY = 20; }
+          doc.setFontSize(10);
+          doc.setFont(undefined, 'normal');
+          doc.text(`• ${m.name} (${m.dosage}) - ${m.frequency} for ${m.duration}`, 20, currentY);
+          currentY += 5;
+        });
+        currentY += 8;
+      });
+    }
+
+    // --- SECTION: LAB REPORTS ---
+    if (patientAnalyzedReports.length > 0) {
+      if (currentY > 230) { doc.addPage(); currentY = 20; }
+      else { currentY += 10; }
+      
+      doc.setFontSize(16);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("LABORATORY ANALYSES", 14, currentY);
+      currentY += 10;
+
+      patientAnalyzedReports.forEach(report => {
+        if (currentY > 240) { doc.addPage(); currentY = 20; }
+        doc.setFontSize(11);
+        doc.setFont(undefined, 'bold');
+        doc.text(`${report.fileName} (${new Date(report.uploadDate).toLocaleDateString()})`, 14, currentY);
+        currentY += 6;
+        
+        doc.setFontSize(9);
+        doc.setFont(undefined, 'normal');
+        const summaryLines = doc.splitTextToSize(`AI Summary: ${report.summary}`, 180);
+        doc.text(summaryLines, 14, currentY);
+        currentY += (summaryLines.length * 4) + 6;
+      });
+    }
+
+    // Footer
+    const totalPages = (doc as any).internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setTextColor(150, 150, 150);
+      doc.text("FULL MEDICAL DOSSIER | MediSense Pro Digital Health Record", 14, 285);
+      doc.text(`Page ${i} of ${totalPages}`, 180, 285);
+    }
+
+    doc.save(`Complete_Record_${patient.name.replace(/\s+/g, '_')}.pdf`);
   };
 
   const handlePrintPrescription = (prescriptionId: string) => {
@@ -1159,18 +1358,28 @@ export default function PatientProfile() {
                             <Stethoscope className="w-5 h-5 text-teal-600 shrink-0" />
                             {visit.diagnosis}
                           </div>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
-                            onClick={() => {
-                              if (window.confirm("Are you sure you want to delete this clinical report?")) {
-                                useStore.getState().deleteVisit(visit.id);
-                              }
-                            }}
-                          >
-                            <Trash2 size={16} />
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="h-8 text-[10px] border-teal-200 text-teal-700 hover:bg-teal-50"
+                              onClick={() => handleExportPDF(visit)}
+                            >
+                              <FileText size={12} className="mr-1" /> Export PDF
+                            </Button>
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                              onClick={() => {
+                                if (window.confirm("Are you sure you want to delete this clinical report?")) {
+                                  useStore.getState().deleteVisit(visit.id);
+                                }
+                              }}
+                            >
+                              <Trash2 size={16} />
+                            </Button>
+                          </div>
                         </div>
                         <div className="mb-4">
                           <h5 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Clinical Summary</h5>
@@ -1385,6 +1594,21 @@ export default function PatientProfile() {
                         <CardHeader className="bg-slate-50 pb-4 border-b border-slate-100">
                           <div className="flex justify-between items-start">
                             <div>
+                               <div className="flex flex-wrap gap-2 mb-2">
+                                  <Button 
+                                    onClick={() => handleExportPDF()}
+                                    className="bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-2"
+                                  >
+                                    <FileText size={18} /> Export Clinical Report
+                                  </Button>
+                                  <Button 
+                                    onClick={() => handleExportFullRecordPDF()}
+                                    variant="outline"
+                                    className="border-teal-600 text-teal-700 hover:bg-teal-50 flex items-center gap-2"
+                                  >
+                                    <HistoryIcon size={18} /> Export Full Medical Record
+                                  </Button>
+                                </div>
                               <CardTitle className="text-lg text-indigo-900 flex items-center gap-2">
                                 <FileText className="h-5 w-5 text-indigo-500"/> 
                                 {report.fileName}
