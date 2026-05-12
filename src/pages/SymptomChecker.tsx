@@ -168,9 +168,9 @@ export default function SymptomChecker() {
       setSaveSuccess(true);
       
       if (severity === "High" && window.confirm("This is a HIGH SEVERITY case. Would you like to use the Specialist Finder to locate a nearby expert?")) {
-        navigate("/specialist-finder", { state: { diagnosis: selectedDiagnosis } });
+        navigate("/specialists", { state: { diagnosis: selectedDiagnosis } });
       } else {
-        setTimeout(() => navigate(`/patient/${activePatientId}`), 1500);
+        setTimeout(() => navigate(`/patients/${activePatientId}`), 1500);
       }
     } catch (err: any) {
       setError("Failed to save visit record: " + err.message);
@@ -435,7 +435,7 @@ export default function SymptomChecker() {
                     Recommended: <span className="font-bold text-blue-700">{results.recommendedSpecialist || "None specified"}</span>
                   </p>
                   {results.recommendedSpecialist && (
-                    <Button onClick={() => navigate("/find-specialist", { state: { specialty: results.recommendedSpecialist }})} variant="default" className="w-full bg-blue-600 hover:bg-blue-700">
+                    <Button onClick={() => navigate("/specialists", { state: { specialty: results.recommendedSpecialist }})} variant="default" className="w-full bg-blue-600 hover:bg-blue-700">
                       <MapPin size={16} className="mr-2" /> Find Nearby Specialist
                     </Button>
                   )}
