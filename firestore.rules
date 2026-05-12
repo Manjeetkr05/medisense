@@ -138,6 +138,15 @@ service cloud.firestore {
       match /vitals/{vitalId} {
         allow read, write: if isAuthenticated();
       }
+      match /reports/{reportId} {
+        allow read, write: if isAuthenticated();
+      }
+      match /prescriptions/{prescriptionId} {
+        allow read, write: if isAuthenticated();
+      }
+      match /analyzedReports/{reportId} {
+        allow read, write: if isAuthenticated();
+      }
     }
 
     match /symptomChecks/{checkId} {
