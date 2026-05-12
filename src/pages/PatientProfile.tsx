@@ -239,6 +239,7 @@ export default function PatientProfile() {
         });
         setPendingReport({ content: reportContent, diagnosis });
       }
+      setActiveTab("history");
     } catch (error) {
       console.error("Failed to generate report", error);
     } finally {
@@ -296,6 +297,7 @@ export default function PatientProfile() {
           diagnosis
         });
       }
+      setActiveTab("prescriptions");
     } catch (error) {
       console.error("Failed to generate prescription", error);
     } finally {
@@ -767,7 +769,7 @@ export default function PatientProfile() {
             </button>
           </div>
 
-          {pendingReport && (
+          {activeTab === "history" && pendingReport && (
             <Card className="shadow-sm border-blue-200/60 bg-blue-50/30">
               <CardHeader className="pb-4 border-b border-blue-100">
                 <CardTitle className="text-lg text-blue-800">Review Generated Report</CardTitle>
@@ -787,7 +789,7 @@ export default function PatientProfile() {
             </Card>
           )}
 
-          {pendingPrescription && (
+          {activeTab === "prescriptions" && pendingPrescription && (
             <Card className="shadow-sm border-emerald-200/60 bg-emerald-50/30">
               <CardHeader className="pb-4 border-b border-emerald-100">
                 <CardTitle className="text-lg text-emerald-800">Review Generated Prescription</CardTitle>
