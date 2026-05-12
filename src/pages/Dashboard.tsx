@@ -39,7 +39,7 @@ export default function Dashboard() {
       // Only attempt if we haven't tried in the last 15 minutes and the tip is missing/old
       if (
         (healthTips.length === 0 ||
-        new Date(healthTips[0].date).toDateString() !==
+          new Date(healthTips[0].date).toDateString() !==
           new Date().toDateString()) &&
         now - lastTipAttempt > 15 * 60 * 1000 // 15 mins
       ) {
@@ -201,17 +201,16 @@ export default function Dashboard() {
                       </p>
                     </div>
                     <p className="text-lg font-bold text-slate-900">
-                      {recentCheck.prediction 
+                      {recentCheck.prediction
                         ? recentCheck.prediction.differentialChecklist[0]?.condition
                         : (recentCheck as any).predictions[0]?.disease}
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       <span
-                        className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-                          (recentCheck.prediction?.riskScore || 0) > 60 || (recentCheck as any).predictions?.[0]?.urgencyLevel === "High" || (recentCheck as any).predictions?.[0]?.urgencyLevel === "Critical"
+                        className={`text-xs px-2.5 py-1 rounded-full font-medium ${(recentCheck.prediction?.riskScore || 0) > 60 || (recentCheck as any).predictions?.[0]?.urgencyLevel === "High" || (recentCheck as any).predictions?.[0]?.urgencyLevel === "Critical"
                             ? "bg-red-100 text-red-800"
                             : "bg-blue-100 text-blue-800"
-                        }`}
+                          }`}
                       >
                         {recentCheck.prediction ? `Risk Score: ${recentCheck.prediction.riskScore}` : `${(recentCheck as any).predictions[0]?.urgencyLevel} Risk`}
                       </span>
@@ -256,8 +255,8 @@ export default function Dashboard() {
                 <span className="text-3xl font-bold text-red-600 mb-1">
                   {
                     symptomHistory.filter((h) =>
-                       (h.prediction && h.prediction.riskScore > 60) || 
-                       ((h as any).predictions?.some((p: any) => p.urgencyLevel === "High" || p.urgencyLevel === "Critical"))
+                      (h.prediction && h.prediction.riskScore > 60) ||
+                      ((h as any).predictions?.some((p: any) => p.urgencyLevel === "High" || p.urgencyLevel === "Critical"))
                     ).length
                   }
                 </span>
