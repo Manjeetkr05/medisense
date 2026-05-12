@@ -562,8 +562,8 @@ export default function PatientProfile() {
     
     // Prescription Section
     if (latestPrescription) {
-      doc.addPage();
-      currentY = 25;
+      if (currentY > 230) { doc.addPage(); currentY = 25; }
+      else { currentY += 10; }
       
       doc.setFontSize(16);
       doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
@@ -639,6 +639,9 @@ export default function PatientProfile() {
       doc.text("Disclaimer: AI-generated clinical insights are for physician support only and must be clinically correlated before final decision making.", 14, 290);
     }
     
+    doc.save(`Clinical_Report_${patient.name.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`);
+  };
+
   const handleExportFullRecordPDF = () => {
     if (!patient) return;
     const doc = new jsPDF();
@@ -647,7 +650,9 @@ export default function PatientProfile() {
     const textColor = [30, 41, 59]; // Slate-800
     let currentY = 15;
 
-    // --- HEADER ---
+    // --- PAGE 1: PATIENT OVERVIEW & CLINICAL HISTORY ---
+    
+    // Header
     doc.setFillColor(248, 250, 252);
     doc.rect(0, 0, 210, 45, 'F');
     doc.setFontSize(22);
@@ -673,117 +678,217 @@ export default function PatientProfile() {
 
     currentY = 55;
 
-    // --- SECTION: CLINICAL HISTORY ---
-    doc.setFontSize(16);
+    // Patient Demographics Box
+    doc.setDrawColor(226, 232, 240);
+    doc.rect(14, currentY, 182, 25);
+    doc.setFontSize(9);
+    doc.setFont(undefined, 'bold');
+    doc.text("PATIENT DEMOGRAPHICS", 18, currentY + 6);
+    doc.setFont(undefined, 'normal');
+    doc.text(`Address: ${patient.address || 'Not specified'}`, 18, currentY + 12);
+    doc.text(`Medical History: ${patient.medicalHistory || 'None reported'}`, 18, currentY + 18);
+    doc.text(`Allergies: ${patient.allergies || 'None reported'}`, 120, currentY + 18);
+    currentY += 35;
+
+    // Clinical History / Visit Timeline
+    doc.setFontSize(14);
     doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
     doc.setFont(undefined, 'bold');
-    doc.text("CLINICAL HISTORY & VISITS", 14, currentY);
-    currentY += 10;
+    doc.text("CLINICAL HISTORY & VISIT TIMELINE", 14, currentY);
+    currentY += 8;
 
     patientVisits.forEach((visit, index) => {
-      if (currentY > 240) { doc.addPage(); currentY = 20; }
+      if (currentY > 230) { doc.addPage(); currentY = 20; }
       
-      doc.setFillColor(252, 253, 254);
-      doc.rect(14, currentY, 182, 8, 'F');
-      doc.setFontSize(11);
-      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-      doc.setFont(undefined, 'bold');
-      doc.text(`VISIT ${index + 1}: ${new Date(visit.date).toLocaleDateString()}`, 16, currentY + 6);
-      currentY += 12;
-
+      doc.setFillColor(241, 245, 249);
+      doc.rect(14, currentY, 182, 7, 'F');
       doc.setFontSize(10);
       doc.setTextColor(textColor[0], textColor[1], textColor[2]);
-      doc.text(`Diagnosis: ${visit.diagnosis}`, 14, currentY);
-      currentY += 6;
-
-      const summaryText = visit.clinicalSummary || 'N/A';
-      const summaryLines = doc.splitTextToSize(`Summary: ${summaryText}`, 180);
-      doc.setFont(undefined, 'normal');
-      doc.text(summaryLines, 14, currentY);
-      currentY += (summaryLines.length * 5) + 4;
-
-      if (visit.soapNote) {
-        const soap = visit.soapNote;
-        const soapText = [
-          `• Observations: ${soap.Objective || 'N/A'}`,
-          `• Assessment: ${soap.Assessment || 'N/A'}`,
-          `• Plan: ${soap.Plan || 'N/A'}`
-        ];
-        soapText.forEach(line => {
-          if (currentY > 260) { doc.addPage(); currentY = 20; }
-          const split = doc.splitTextToSize(line, 175);
-          doc.text(split, 18, currentY);
-          currentY += (split.length * 5);
-        });
-      }
-      currentY += 8;
-    });
-
-    // --- SECTION: ALL PRESCRIPTIONS ---
-    if (patientPrescriptions.length > 0) {
-      if (currentY > 230) { doc.addPage(); currentY = 20; }
-      doc.addPage(); currentY = 20; // New page for pharmacy section
-      doc.setFontSize(16);
-      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
       doc.setFont(undefined, 'bold');
-      doc.text("MEDICATION & PRESCRIPTIONS", 14, currentY);
-      currentY += 12;
-
-      patientPrescriptions.forEach((p, idx) => {
-        if (currentY > 240) { doc.addPage(); currentY = 20; }
-        doc.setFontSize(11);
-        doc.setFont(undefined, 'bold');
-        doc.text(`Rx Date: ${new Date(p.date).toLocaleDateString()} - ${p.diagnosis}`, 14, currentY);
-        currentY += 6;
-        
-        p.medications.forEach(m => {
-          if (currentY > 260) { doc.addPage(); currentY = 20; }
-          doc.setFontSize(10);
-          doc.setFont(undefined, 'normal');
-          doc.text(`• ${m.name} (${m.dosage}) - ${m.frequency} for ${m.duration}`, 20, currentY);
-          currentY += 5;
-        });
-        currentY += 8;
-      });
-    }
-
-    // --- SECTION: LAB REPORTS ---
-    if (patientAnalyzedReports.length > 0) {
-      if (currentY > 230) { doc.addPage(); currentY = 20; }
-      else { currentY += 10; }
-      
-      doc.setFontSize(16);
-      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-      doc.setFont(undefined, 'bold');
-      doc.text("LABORATORY ANALYSES", 14, currentY);
+      doc.text(`${new Date(visit.date).toLocaleDateString()} — ${visit.diagnosis}`, 18, currentY + 5);
       currentY += 10;
 
-      patientAnalyzedReports.forEach(report => {
-        if (currentY > 240) { doc.addPage(); currentY = 20; }
-        doc.setFontSize(11);
+      doc.setFontSize(9);
+      doc.setFont(undefined, 'normal');
+      const summary = doc.splitTextToSize(`Visit Summary: ${visit.clinicalSummary}`, 175);
+      doc.text(summary, 18, currentY);
+      currentY += (summary.length * 4) + 6;
+    });
+
+    // Latest Assessment & Plan (Aggregated or from latest visit)
+    const latestVisit = patientVisits[0];
+    if (latestVisit && latestVisit.soapNote) {
+      if (currentY > 200) { doc.addPage(); currentY = 20; }
+      else { currentY += 5; }
+
+      const sections = [
+        { title: "ASSESSMENT", content: latestVisit.soapNote.Assessment, color: primaryColor },
+        { title: "PLAN", content: latestVisit.soapNote.Plan, color: primaryColor }
+      ];
+
+      sections.forEach(sec => {
+        if (!sec.content) return;
+        doc.setFontSize(12);
+        doc.setTextColor(sec.color[0], sec.color[1], sec.color[2]);
         doc.setFont(undefined, 'bold');
-        doc.text(`${report.fileName} (${new Date(report.uploadDate).toLocaleDateString()})`, 14, currentY);
+        doc.text(sec.title, 14, currentY);
         currentY += 6;
         
         doc.setFontSize(9);
+        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
         doc.setFont(undefined, 'normal');
-        const summaryLines = doc.splitTextToSize(`AI Summary: ${report.summary}`, 180);
-        doc.text(summaryLines, 14, currentY);
-        currentY += (summaryLines.length * 4) + 6;
+        
+        // Robust bullet splitting: split by newline or period (if period is followed by space and cap letter, avoiding abbreviations)
+        const lines = sec.content
+          .split(/\n|(?<=[a-z]{2,})\.\s+(?=[A-Z])/)
+          .map(l => l.trim())
+          .filter(l => l.length > 2);
+
+        lines.forEach(line => {
+          if (currentY > 275) { doc.addPage(); currentY = 20; }
+          const text = line.startsWith('•') ? line : `• ${line}`;
+          const split = doc.splitTextToSize(text, 175);
+          doc.text(split, 18, currentY);
+          currentY += (split.length * 4);
+        });
+        currentY += 6;
       });
     }
 
-    // Footer
+    // --- PAGE 2: PRESCRIPTIONS, LABS, VITALS ---
+    doc.addPage();
+    currentY = 20;
+
+    // Prescriptions Section
+    doc.setFontSize(14);
+    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("PRESCRIPTIONS", 14, currentY);
+    currentY += 8;
+
+    if (patientPrescriptions.length === 0) {
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'normal');
+      doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
+      doc.text("No active prescriptions recorded.", 14, currentY);
+      currentY += 10;
+    } else {
+      patientPrescriptions.slice(0, 3).forEach(p => { // Show last 3 for brevity
+        if (currentY > 250) { doc.addPage(); currentY = 20; }
+        doc.setFontSize(10);
+        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+        doc.setFont(undefined, 'bold');
+        doc.text(`${new Date(p.date).toLocaleDateString()} — ${p.diagnosis || 'General Prescription'}`, 14, currentY);
+        currentY += 5;
+        
+        p.medications.forEach(m => {
+          doc.setFont(undefined, 'normal');
+          doc.text(`• ${m.name} (${m.dosage}) — ${m.frequency} for ${m.duration}`, 20, currentY);
+          currentY += 5;
+        });
+        currentY += 5;
+      });
+    }
+
+    // Lab Analysis Summary
+    currentY += 5;
+    doc.setFontSize(14);
+    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("LAB ANALYSIS SUMMARY", 14, currentY);
+    currentY += 8;
+
+    if (patientAnalyzedReports.length === 0) {
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'normal');
+      doc.text("No lab reports analyzed.", 14, currentY);
+      currentY += 10;
+    } else {
+      patientAnalyzedReports.slice(0, 3).forEach(report => {
+        doc.setFontSize(10);
+        doc.setFont(undefined, 'bold');
+        doc.text(`${report.fileName} (${new Date(report.uploadDate).toLocaleDateString()})`, 14, currentY);
+        currentY += 5;
+        doc.setFontSize(9);
+        doc.setFont(undefined, 'normal');
+        const summary = doc.splitTextToSize(report.summary, 175);
+        doc.text(summary, 14, currentY);
+        currentY += (summary.length * 4) + 5;
+      });
+    }
+
+    // Abnormal Findings (Aggregated)
+    const allAbnormal = Array.from(new Set(patientAnalyzedReports.flatMap(r => r.extractedData.abnormalValues || [])));
+    if (allAbnormal.length > 0) {
+      currentY += 5;
+      doc.setFontSize(12);
+      doc.setTextColor(220, 38, 38); // Red
+      doc.setFont(undefined, 'bold');
+      doc.text("CONSOLIDATED ABNORMAL FINDINGS", 14, currentY);
+      currentY += 6;
+      doc.setFontSize(9);
+      doc.setFont(undefined, 'normal');
+      allAbnormal.forEach(val => {
+        if (currentY > 270) { doc.addPage(); currentY = 20; }
+        doc.text(`• ${val}`, 18, currentY);
+        currentY += 5;
+      });
+      currentY += 5;
+    }
+
+    // Latest Vitals Table
+    const latestVitals = localVitals[0];
+    if (latestVitals) {
+      currentY += 10;
+      doc.setFontSize(12);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("LATEST CLINICAL VITALS", 14, currentY);
+      currentY += 5;
+
+      (doc as any).autoTable({
+        startY: currentY,
+        head: [['Metric', 'Value', 'Date Recorded']],
+        body: [
+          ['Blood Pressure', latestVitals.bp, new Date(latestVitals.date).toLocaleDateString()],
+          ['Heart Rate', `${latestVitals.hr} bpm`, new Date(latestVitals.date).toLocaleDateString()],
+          ['SpO2', `${latestVitals.spo2}%`, new Date(latestVitals.date).toLocaleDateString()],
+          ['Temperature', `${latestVitals.temp}°C`, new Date(latestVitals.date).toLocaleDateString()],
+          ['Weight', `${latestVitals.weight} kg`, new Date(latestVitals.date).toLocaleDateString()]
+        ],
+        headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], fontSize: 9 },
+        styles: { fontSize: 8, cellPadding: 2 },
+        margin: { left: 14, right: 14 }
+      });
+      currentY = (doc as any).lastAutoTable.finalY + 20;
+    }
+
+    // Doctor Signature & Disclaimer
+    if (currentY > 230) { doc.addPage(); currentY = 30; }
+    
+    doc.setDrawColor(200, 200, 200);
+    doc.line(120, currentY + 15, 190, currentY + 15);
+    doc.setFontSize(10);
+    doc.text("Clinician Signature", 120, currentY + 20);
+    doc.text(`Dr. ${doctor?.name || '________________'}`, 120, currentY + 25);
+
+    currentY += 40;
+    doc.setFontSize(8);
+    doc.setTextColor(150, 150, 150);
+    const disclaimer = "DISCLAIMER: This clinical dossier is a digital health record generated by MediSense Pro. AI-generated summaries and analyses are intended for decision support only and must be clinically correlated by a licensed medical professional. The final clinical responsibility rests with the signing physician.";
+    const splitDisclaimer = doc.splitTextToSize(disclaimer, 180);
+    doc.text(splitDisclaimer, 14, currentY);
+
+    // Page Numbers Footer
     const totalPages = (doc as any).internal.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
       doc.setPage(i);
       doc.setFontSize(8);
       doc.setTextColor(150, 150, 150);
-      doc.text("FULL MEDICAL DOSSIER | MediSense Pro Digital Health Record", 14, 285);
       doc.text(`Page ${i} of ${totalPages}`, 180, 285);
     }
 
-    doc.save(`Complete_Record_${patient.name.replace(/\s+/g, '_')}.pdf`);
+    doc.save(`MediSense_Record_${patient.name.replace(/\s+/g, '_')}.pdf`);
   };
 
   const handlePrintPrescription = (prescriptionId: string) => {
@@ -796,143 +901,139 @@ export default function PatientProfile() {
 
   const handleExportLabReportPDF = (report: any) => {
     const doc = new jsPDF();
+    const primaryColor = [15, 118, 110]; // Teal-600
+    const alertColor = [220, 38, 38]; // Red-600
+    const textColor = [30, 41, 59]; // Slate-800
     
-    doc.setFontSize(22);
-    doc.setTextColor(15, 118, 110);
-    doc.text("MediSense Pro - AI Lab Report Summary", 14, 22);
+    // Header Section
+    doc.setFillColor(248, 250, 252);
+    doc.rect(0, 0, 210, 40, 'F');
+    doc.setFontSize(20);
+    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("MediSense Pro - Lab Analysis", 14, 20);
     
-    doc.setFontSize(12);
-    doc.setTextColor(0, 0, 0);
-    doc.text(`Patient: ${patient.name} (MRN: ${patient.mrn})`, 14, 32);
-    doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 14, 38);
-    doc.text(`Report File: ${report.fileName}`, 14, 44);
-    doc.text(`Date Analyzed: ${new Date(report.uploadDate).toLocaleDateString()}`, 14, 50);
+    doc.setFontSize(10);
+    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+    doc.setFont(undefined, 'normal');
+    doc.text(`Patient: ${patient.name} | MRN: ${patient.mrn}`, 14, 28);
+    doc.text(`Report File: ${report.fileName} | Analyzed: ${new Date(report.uploadDate).toLocaleDateString()}`, 14, 34);
     
-    let currentY = 60;
+    let currentY = 50;
 
-    // Summary
-    doc.setFontSize(14);
-    doc.setTextColor(15, 118, 110);
-    doc.text("AI Summary", 14, currentY);
-    currentY += 8;
-    doc.setFontSize(11);
-    doc.setTextColor(0,0,0);
+    // AI Summary
+    doc.setFontSize(12);
+    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("CLINICAL SUMMARY", 14, currentY);
+    currentY += 6;
+    doc.setFontSize(10);
+    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+    doc.setFont(undefined, 'normal');
     const splitSummary = doc.splitTextToSize(report.summary, 180);
     doc.text(splitSummary, 14, currentY);
-    currentY += splitSummary.length * 5 + 10;
+    currentY += (splitSummary.length * 5) + 10;
 
-    // Extracted Value Data Table
-    const extractedTests = report.extractedData.extractedTests || [];
-    const testNames = report.extractedData.testNames || [];
-    
-    let tableData = [];
-    if (extractedTests.length > 0) {
-      tableData = extractedTests.map((t: any) => [
-        t.testName,
-        t.result || "-",
-        t.referenceRange || "-",
-        t.isAbnormal ? "ABNORMAL" : "Normal"
-      ]);
-    } else if (testNames.length > 0) {
-      tableData = testNames.map((name: string) => {
-        const resultsObj = report.extractedData.results || {};
-        const rangesObj = report.extractedData.referenceRanges || {};
-        let result = resultsObj[name];
-        let range = rangesObj[name];
-        
-        if (!result) {
-          const key = Object.keys(resultsObj).find(k => k.toLowerCase().trim() === name.toLowerCase().trim());
-          if (key) result = resultsObj[key];
-        }
-        if (!range) {
-          const key = Object.keys(rangesObj).find(k => k.toLowerCase().trim() === name.toLowerCase().trim());
-          if (key) range = rangesObj[key];
-        }
-
-        const isAbnormal = report.extractedData.abnormalValues?.some((abn: string) => 
-          abn.toLowerCase().includes(name.toLowerCase())
-        );
-
-        return [name, result || "-", range || "-", isAbnormal ? "ABNORMAL" : "Normal"];
+    // Abnormal Findings (High Priority)
+    if (report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0) {
+      doc.setFillColor(254, 242, 242);
+      doc.rect(14, currentY, 182, (report.extractedData.abnormalValues.length * 5) + 8, 'F');
+      doc.setFontSize(11);
+      doc.setTextColor(alertColor[0], alertColor[1], alertColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("ABNORMAL FINDINGS DETECTED", 18, currentY + 6);
+      currentY += 12;
+      
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'normal');
+      report.extractedData.abnormalValues.forEach((val: string) => {
+        if (currentY > 275) { doc.addPage(); currentY = 20; }
+        doc.text(`• ${val}`, 22, currentY);
+        currentY += 5;
       });
+      currentY += 10;
     }
 
+    // Extracted Data Table
+    const extractedTests = report.extractedData.extractedTests || [];
+    let tableData = extractedTests.map((t: any) => [
+      t.testName,
+      t.result || "-",
+      t.referenceRange || "-",
+      t.isAbnormal ? "ABNORMAL" : "Normal"
+    ]);
+
     if (tableData.length > 0) {
-      if (currentY > 240) { doc.addPage(); currentY = 20; }
-      doc.setFontSize(14);
-      doc.setTextColor(15, 118, 110);
-      doc.text("Extracted Laboratory Data", 14, currentY);
+      if (currentY > 230) { doc.addPage(); currentY = 20; }
+      doc.setFontSize(12);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("EXTRACTED LABORATORY DATA", 14, currentY);
       currentY += 5;
 
       (doc as any).autoTable({
         startY: currentY,
-        head: [['Test Name', 'Result', 'Reference Range', 'Status']],
+        head: [['TEST DESCRIPTION', 'RESULT', 'REFERENCE RANGE', 'STATUS']],
         body: tableData,
-        headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], textColor: [255, 255, 255] },
-        alternateRowStyles: { fillColor: [245, 250, 250] },
-        margin: { left: 14, right: 14 },
-        didDrawPage: (data: any) => {
-          currentY = data.cursor.y + 10;
+        headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], textColor: [255, 255, 255], fontSize: 9 },
+        bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
+        columnStyles: {
+          3: { fontStyle: 'bold' }
         },
-        styles: { fontSize: 10, cellPadding: 3 }
+        didParseCell: (data: any) => {
+          if (data.section === 'body' && data.column.index === 3 && data.cell.raw === 'ABNORMAL') {
+            data.cell.styles.textColor = [220, 38, 38];
+          }
+        },
+        margin: { left: 14, right: 14 },
+        styles: { cellPadding: 2.5 }
       });
       
-      // Update currentY after table
-      currentY = (doc as any).lastAutoTable.finalY + 10;
+      currentY = (doc as any).lastAutoTable.finalY + 12;
     }
 
-    // Abnormal Findings
-    if (report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0) {
+    // Insights & Recommendations (Side by Side if space permits, or stacked)
+    const sections = [
+      { title: "CLINICAL INSIGHTS", content: report.insights, color: primaryColor },
+      { title: "RECOMMENDATIONS", content: report.recommendations, color: primaryColor }
+    ];
+
+    sections.forEach(sec => {
+      if (!sec.content) return;
       if (currentY > 250) { doc.addPage(); currentY = 20; }
-      doc.setFontSize(14);
-      doc.setTextColor(220, 38, 38); // Red
-      doc.text("Abnormal Findings", 14, currentY);
-      currentY += 8;
+      
       doc.setFontSize(11);
-      doc.setTextColor(0,0,0);
-      report.extractedData.abnormalValues.forEach((val: string) => {
-        if (currentY > 270) { doc.addPage(); currentY = 20; }
-        const splitVal = doc.splitTextToSize(`• ${val}`, 180);
-        doc.text(splitVal, 14, currentY);
-        currentY += splitVal.length * 5;
+      doc.setTextColor(sec.color[0], sec.color[1], sec.color[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text(sec.title, 14, currentY);
+      currentY += 6;
+      
+      doc.setFontSize(10);
+      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+      doc.setFont(undefined, 'normal');
+      
+      const lines = sec.content.split(/[•\n]/).map((l: string) => l.trim()).filter((l: string) => l.length > 2);
+      lines.forEach((line: string) => {
+        if (currentY > 275) { doc.addPage(); currentY = 20; }
+        const bulletLine = `• ${line.replace(/^•\s*/, '')}`;
+        const splitLine = doc.splitTextToSize(bulletLine, 175);
+        doc.text(splitLine, 18, currentY);
+        currentY += (splitLine.length * 5);
       });
-      currentY += 5;
-    }
-
-    // Insights
-    if (currentY > 250) { doc.addPage(); currentY = 20; }
-    doc.setFontSize(14);
-    doc.setTextColor(15, 118, 110);
-    doc.text("Clinical Insights", 14, currentY);
-    currentY += 8;
-    doc.setFontSize(11);
-    doc.setTextColor(0,0,0);
-    const splitInsights = doc.splitTextToSize(report.insights, 180);
-    doc.text(splitInsights, 14, currentY);
-    currentY += splitInsights.length * 5 + 5;
-
-    // Recommendations
-    if (currentY > 250) { doc.addPage(); currentY = 20; }
-    doc.setFontSize(14);
-    doc.setTextColor(15, 118, 110);
-    doc.text("Recommendations", 14, currentY);
-    currentY += 8;
-    doc.setFontSize(11);
-    doc.setTextColor(0,0,0);
-    const splitRecs = doc.splitTextToSize(report.recommendations, 180);
-    doc.text(splitRecs, 14, currentY);
-    currentY += splitRecs.length * 5 + 5;
+      currentY += 8;
+    });
 
     // Footer
     const totalPages = (doc as any).internal.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
       doc.setPage(i);
-      doc.setFontSize(9);
+      doc.setFontSize(8);
       doc.setTextColor(150, 150, 150);
-      doc.text("AI-generated clinical summaries are intended for decision support and require physician verification.", 14, 285);
+      doc.text("REPORT ANALYSIS | MediSense Pro Clinical Assistant", 14, 285);
+      doc.text(`Page ${i} of ${totalPages}`, 180, 285);
     }
     
-    doc.save(`MediSense_Lab_Summary_${patient.name.replace(/\s+/g, '_')}.pdf`);
+    doc.save(`Lab_Analysis_${patient.name.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1158,11 +1259,18 @@ export default function PatientProfile() {
                 New Clinical Analysis
               </Button>
               <Button 
-                onClick={handleExportPDF}
-                className="w-full justify-start mt-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                onClick={() => handleExportPDF()}
+                className="w-full justify-start bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
               >
                 <FileText className="mr-2 h-4 w-4" />
-                Export Complete PDF
+                Export Clinical Report
+              </Button>
+              <Button 
+                onClick={handleExportFullRecordPDF}
+                className="w-full justify-start mt-1 bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200"
+              >
+                <HistoryIcon size={18} className="mr-2 h-4 w-4" />
+                Export Full Medical Record
               </Button>
             </CardContent>
           </Card>
@@ -1594,21 +1702,6 @@ export default function PatientProfile() {
                         <CardHeader className="bg-slate-50 pb-4 border-b border-slate-100">
                           <div className="flex justify-between items-start">
                             <div>
-                               <div className="flex flex-wrap gap-2 mb-2">
-                                  <Button 
-                                    onClick={() => handleExportPDF()}
-                                    className="bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-2"
-                                  >
-                                    <FileText size={18} /> Export Clinical Report
-                                  </Button>
-                                  <Button 
-                                    onClick={() => handleExportFullRecordPDF()}
-                                    variant="outline"
-                                    className="border-teal-600 text-teal-700 hover:bg-teal-50 flex items-center gap-2"
-                                  >
-                                    <HistoryIcon size={18} /> Export Full Medical Record
-                                  </Button>
-                                </div>
                               <CardTitle className="text-lg text-indigo-900 flex items-center gap-2">
                                 <FileText className="h-5 w-5 text-indigo-500"/> 
                                 {report.fileName}
@@ -1639,46 +1732,62 @@ export default function PatientProfile() {
                         </CardHeader>
                         <CardContent className="pt-5 space-y-6">
                            <div>
-                             <h4 className="text-sm font-semibold text-slate-900 mb-2 uppercase tracking-wide">AI Summary</h4>
-                             <p className="text-slate-700 bg-indigo-50/50 p-4 border border-indigo-100 rounded-lg text-sm leading-relaxed">
+                             <h4 className="text-[11px] font-bold text-slate-500 mb-2 uppercase tracking-widest">Clinical Summary</h4>
+                             <p className="text-slate-800 font-medium text-sm leading-relaxed border-l-4 border-teal-500 pl-4 py-1">
                                {report.summary}
                              </p>
                            </div>
 
                            {report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0 && (
                              <div>
-                               <h4 className="text-sm font-semibold text-red-900 mb-2 uppercase tracking-wide flex items-center gap-1.5">
+                               <h4 className="text-[11px] font-bold text-red-600 mb-3 uppercase tracking-widest flex items-center gap-1.5">
                                  <AlertTriangle className="h-4 w-4" />
                                  Abnormal Findings
                                </h4>
-                               <ul className="space-y-2">
+                               <div className="flex flex-wrap gap-2">
                                  {report.extractedData.abnormalValues.map((val, idx) => (
-                                   <li key={idx} className="bg-red-50 text-red-900 text-sm p-2.5 rounded-md border border-red-100 flex items-start gap-2">
-                                      <div className="h-1.5 w-1.5 rounded-full bg-red-500 mt-1.5 shrink-0" />
-                                      <span>{val}</span>
-                                   </li>
+                                   <div key={idx} className="bg-red-50 text-red-700 text-[11px] font-bold px-3 py-1.5 rounded-full border border-red-100 flex items-center gap-1.5 shadow-sm">
+                                      <div className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
+                                      {val}
+                                   </div>
                                  ))}
-                               </ul>
+                               </div>
                              </div>
                            )}
 
-                           <div className="grid md:grid-cols-2 gap-4">
-                              <div className="bg-amber-50/50 p-4 border border-amber-100 rounded-lg">
-                                <h4 className="text-sm font-semibold text-amber-900 mb-2 uppercase tracking-wide">Clinical Insights</h4>
-                                <p className="text-sm text-amber-900/80 leading-relaxed">
-                                  {report.insights}
-                                </p>
+                           <div className="grid md:grid-cols-2 gap-5">
+                              <div className="bg-slate-50 p-4 border border-slate-100 rounded-lg">
+                                <h4 className="text-[11px] font-bold text-slate-500 mb-3 uppercase tracking-widest flex items-center gap-2">
+                                  <Activity size={14} className="text-teal-600" />
+                                  Clinical Insights
+                                </h4>
+                                <ul className="space-y-2">
+                                  {report.insights.split(/[•\n]/).map((l: string) => l.trim()).filter((l: string) => l.length > 2).map((insight, idx) => (
+                                    <li key={idx} className="text-sm text-slate-700 flex gap-2">
+                                      <span className="text-teal-500 font-bold">•</span>
+                                      <span>{insight.replace(/^•\s*/, '')}</span>
+                                    </li>
+                                  ))}
+                                </ul>
                               </div>
-                              <div className="bg-emerald-50/50 p-4 border border-emerald-100 rounded-lg">
-                                <h4 className="text-sm font-semibold text-emerald-900 mb-2 uppercase tracking-wide">Recommendations</h4>
-                                <p className="text-sm text-emerald-900/80 leading-relaxed">
-                                  {report.recommendations}
-                                </p>
+                              <div className="bg-slate-50 p-4 border border-slate-100 rounded-lg">
+                                <h4 className="text-[11px] font-bold text-slate-500 mb-3 uppercase tracking-widest flex items-center gap-2">
+                                  <Stethoscope size={14} className="text-indigo-600" />
+                                  Recommendations
+                                </h4>
+                                <ul className="space-y-2">
+                                  {report.recommendations.split(/[•\n]/).map((l: string) => l.trim()).filter((l: string) => l.length > 2).map((rec, idx) => (
+                                    <li key={idx} className="text-sm text-slate-700 flex gap-2">
+                                      <span className="text-indigo-500 font-bold">•</span>
+                                      <span>{rec.replace(/^•\s*/, '')}</span>
+                                    </li>
+                                  ))}
+                                </ul>
                               </div>
                            </div>
 
                            <div>
-                             <h4 className="text-sm font-semibold text-slate-900 mb-3 uppercase tracking-wide">Extracted Value Data</h4>
+                             <h4 className="text-[11px] font-bold text-slate-500 mb-4 uppercase tracking-widest">Laboratory Results Table</h4>
                              <div className="border border-slate-200 rounded-lg overflow-hidden">
                                 <table className="w-full text-sm text-left">
                                   <thead className="bg-slate-50 text-slate-600">

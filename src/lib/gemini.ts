@@ -336,14 +336,14 @@ export async function analyzeMedicalReport(file: File) {
       model,
       contents: promptContent,
       config: {
-        systemInstruction: "You are an expert clinical pathologist and AI medical report analyzer. Extract requested structured information accurately.",
+        systemInstruction: "You are an expert clinical pathologist and AI medical report analyzer. Extract requested structured information accurately. For 'insights' and 'recommendations', DO NOT use paragraphs. Use concise, medical-grade bullet points (•) and fragments only. Avoid chatbot conversational filler.",
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
           properties: {
             summary: {
               type: Type.STRING,
-              description: "A clear, 2-3 sentence summary of the report's overall findings."
+              description: "A very concise 1-2 sentence medical summary."
             },
             extractedData: {
               type: Type.OBJECT,
@@ -365,18 +365,18 @@ export async function analyzeMedicalReport(file: File) {
                 abnormalValues: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
-                  description: "List of strings describing explicitly any test results that are out of the normal reference range, e.g. 'High Cholesterol (250 mg/dL)'."
+                  description: "List of strings describing explicitly any test results that are out of the normal reference range."
                 }
               },
               required: ["extractedTests", "abnormalValues"]
             },
             insights: {
               type: Type.STRING,
-              description: "AI-generated insights explaining potential implications or causes of the findings, especially focusing on abnormal values."
+              description: "Concise medical fragments as bullet points (e.g. '• Leukopenia present', '• High CRP detected'). No prose."
             },
             recommendations: {
               type: Type.STRING,
-              description: "General health recommendations, lifestyle changes, or advice on follow-up tests based on these findings."
+              description: "Compact clinical follow-up advice as bullet points (e.g. '• Repeat CBC in 24h', '• Clinically correlate with symptoms'). No prose."
             }
           },
           required: ["summary", "extractedData", "insights", "recommendations"]
