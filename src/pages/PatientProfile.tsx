@@ -643,252 +643,264 @@ export default function PatientProfile() {
   };
 
   const handleExportFullRecordPDF = () => {
-    if (!patient) return;
-    const doc = new jsPDF();
-    const primaryColor = [15, 118, 110]; // Teal-600
-    const secondaryColor = [71, 85, 105]; // Slate-600
-    const textColor = [30, 41, 59]; // Slate-800
-    let currentY = 15;
+    try {
+      if (!patient) return;
+      const doc = new jsPDF();
+      const primaryColor = [15, 118, 110]; // Teal-600
+      const secondaryColor = [71, 85, 105]; // Slate-600
+      let currentY = 15;
 
-    // --- PAGE 1: PATIENT OVERVIEW & CLINICAL HISTORY ---
-    
-    // Header
-    doc.setFillColor(248, 250, 252);
-    doc.rect(0, 0, 210, 45, 'F');
-    doc.setFontSize(22);
-    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.setFont(undefined, 'bold');
-    doc.text("MediSense Pro", 14, 20);
-    doc.setFontSize(10);
-    doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
-    doc.setFont(undefined, 'normal');
-    doc.text("COMPLETE MEDICAL DOSSIER", 14, 26);
-    doc.text(`MRN: ${patient.mrn}`, 14, 32);
-    doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 38);
-
-    doc.setFontSize(14);
-    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
-    doc.setFont(undefined, 'bold');
-    doc.text(patient.name.toUpperCase(), 120, 22);
-    doc.setFontSize(10);
-    doc.setFont(undefined, 'normal');
-    doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 120, 28);
-    doc.text(`Contact: ${patient.contact || 'N/A'}`, 120, 34);
-    doc.text(`Blood Group: ${patient.bloodGroup || 'N/A'}`, 120, 40);
-
-    currentY = 55;
-
-    // Patient Demographics Box
-    doc.setDrawColor(226, 232, 240);
-    doc.rect(14, currentY, 182, 25);
-    doc.setFontSize(9);
-    doc.setFont(undefined, 'bold');
-    doc.text("PATIENT DEMOGRAPHICS", 18, currentY + 6);
-    doc.setFont(undefined, 'normal');
-    doc.text(`Address: ${patient.address || 'Not specified'}`, 18, currentY + 12);
-    doc.text(`Medical History: ${patient.medicalHistory || 'None reported'}`, 18, currentY + 18);
-    doc.text(`Allergies: ${patient.allergies || 'None reported'}`, 120, currentY + 18);
-    currentY += 35;
-
-    // Clinical History / Visit Timeline
-    doc.setFontSize(14);
-    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.setFont(undefined, 'bold');
-    doc.text("CLINICAL HISTORY & VISIT TIMELINE", 14, currentY);
-    currentY += 8;
-
-    patientVisits.forEach((visit, index) => {
-      if (currentY > 230) { doc.addPage(); currentY = 20; }
+      // --- PAGE 1: PATIENT OVERVIEW & CLINICAL HISTORY ---
       
-      doc.setFillColor(241, 245, 249);
-      doc.rect(14, currentY, 182, 7, 'F');
-      doc.setFontSize(10);
-      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
-      doc.setFont(undefined, 'bold');
-      doc.text(`${new Date(visit.date).toLocaleDateString()} — ${visit.diagnosis}`, 18, currentY + 5);
-      currentY += 10;
-
-      doc.setFontSize(9);
-      doc.setFont(undefined, 'normal');
-      const summary = doc.splitTextToSize(`Visit Summary: ${visit.clinicalSummary}`, 175);
-      doc.text(summary, 18, currentY);
-      currentY += (summary.length * 4) + 6;
-    });
-
-    // Latest Assessment & Plan (Aggregated or from latest visit)
-    const latestVisit = patientVisits[0];
-    if (latestVisit && latestVisit.soapNote) {
-      if (currentY > 200) { doc.addPage(); currentY = 20; }
-      else { currentY += 5; }
-
-      const sections = [
-        { title: "ASSESSMENT", content: latestVisit.soapNote.Assessment, color: primaryColor },
-        { title: "PLAN", content: latestVisit.soapNote.Plan, color: primaryColor }
-      ];
-
-      sections.forEach(sec => {
-        if (!sec.content) return;
-        doc.setFontSize(12);
-        doc.setTextColor(sec.color[0], sec.color[1], sec.color[2]);
-        doc.setFont(undefined, 'bold');
-        doc.text(sec.title, 14, currentY);
-        currentY += 6;
-        
-        doc.setFontSize(9);
-        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
-        doc.setFont(undefined, 'normal');
-        
-        // Robust bullet splitting: split by newline or period (if period is followed by space and cap letter, avoiding abbreviations)
-        const lines = sec.content
-          .split(/\n|(?<=[a-z]{2,})\.\s+(?=[A-Z])/)
-          .map(l => l.trim())
-          .filter(l => l.length > 2);
-
-        lines.forEach(line => {
-          if (currentY > 275) { doc.addPage(); currentY = 20; }
-          const text = line.startsWith('•') ? line : `• ${line}`;
-          const split = doc.splitTextToSize(text, 175);
-          doc.text(split, 18, currentY);
-          currentY += (split.length * 4);
-        });
-        currentY += 6;
-      });
-    }
-
-    // --- PAGE 2: PRESCRIPTIONS, LABS, VITALS ---
-    doc.addPage();
-    currentY = 20;
-
-    // Prescriptions Section
-    doc.setFontSize(14);
-    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.setFont(undefined, 'bold');
-    doc.text("PRESCRIPTIONS", 14, currentY);
-    currentY += 8;
-
-    if (patientPrescriptions.length === 0) {
-      doc.setFontSize(10);
-      doc.setFont(undefined, 'normal');
-      doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
-      doc.text("No active prescriptions recorded.", 14, currentY);
-      currentY += 10;
-    } else {
-      patientPrescriptions.slice(0, 3).forEach(p => { // Show last 3 for brevity
-        if (currentY > 250) { doc.addPage(); currentY = 20; }
-        doc.setFontSize(10);
-        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
-        doc.setFont(undefined, 'bold');
-        doc.text(`${new Date(p.date).toLocaleDateString()} — ${p.diagnosis || 'General Prescription'}`, 14, currentY);
-        currentY += 5;
-        
-        p.medications.forEach(m => {
-          doc.setFont(undefined, 'normal');
-          doc.text(`• ${m.name} (${m.dosage}) — ${m.frequency} for ${m.duration}`, 20, currentY);
-          currentY += 5;
-        });
-        currentY += 5;
-      });
-    }
-
-    // Lab Analysis Summary
-    currentY += 5;
-    doc.setFontSize(14);
-    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.setFont(undefined, 'bold');
-    doc.text("LAB ANALYSIS SUMMARY", 14, currentY);
-    currentY += 8;
-
-    if (patientAnalyzedReports.length === 0) {
-      doc.setFontSize(10);
-      doc.setFont(undefined, 'normal');
-      doc.text("No lab reports analyzed.", 14, currentY);
-      currentY += 10;
-    } else {
-      patientAnalyzedReports.slice(0, 3).forEach(report => {
-        doc.setFontSize(10);
-        doc.setFont(undefined, 'bold');
-        doc.text(`${report.fileName} (${new Date(report.uploadDate).toLocaleDateString()})`, 14, currentY);
-        currentY += 5;
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'normal');
-        const summary = doc.splitTextToSize(report.summary, 175);
-        doc.text(summary, 14, currentY);
-        currentY += (summary.length * 4) + 5;
-      });
-    }
-
-    // Abnormal Findings (Aggregated)
-    const allAbnormal = Array.from(new Set(patientAnalyzedReports.flatMap(r => r.extractedData.abnormalValues || [])));
-    if (allAbnormal.length > 0) {
-      currentY += 5;
-      doc.setFontSize(12);
-      doc.setTextColor(220, 38, 38); // Red
-      doc.setFont(undefined, 'bold');
-      doc.text("CONSOLIDATED ABNORMAL FINDINGS", 14, currentY);
-      currentY += 6;
-      doc.setFontSize(9);
-      doc.setFont(undefined, 'normal');
-      allAbnormal.forEach(val => {
-        if (currentY > 270) { doc.addPage(); currentY = 20; }
-        doc.text(`• ${val}`, 18, currentY);
-        currentY += 5;
-      });
-      currentY += 5;
-    }
-
-    // Latest Vitals Table
-    const latestVitals = localVitals[0];
-    if (latestVitals) {
-      currentY += 10;
-      doc.setFontSize(12);
+      // Header
+      doc.setFillColor(248, 250, 252);
+      doc.rect(0, 0, 210, 45, 'F');
+      doc.setFontSize(22);
       doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
       doc.setFont(undefined, 'bold');
-      doc.text("LATEST CLINICAL VITALS", 14, currentY);
-      currentY += 5;
+      doc.text("MediSense Pro", 14, 20);
+      doc.setFontSize(10);
+      doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
+      doc.setFont(undefined, 'normal');
+      doc.text("COMPLETE MEDICAL DOSSIER", 14, 26);
+      doc.text(`MRN: ${patient.mrn}`, 14, 32);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 38);
 
-      (doc as any).autoTable({
-        startY: currentY,
-        head: [['Metric', 'Value', 'Date Recorded']],
-        body: [
-          ['Blood Pressure', latestVitals.bp, new Date(latestVitals.date).toLocaleDateString()],
-          ['Heart Rate', `${latestVitals.hr} bpm`, new Date(latestVitals.date).toLocaleDateString()],
-          ['SpO2', `${latestVitals.spo2}%`, new Date(latestVitals.date).toLocaleDateString()],
-          ['Temperature', `${latestVitals.temp}°C`, new Date(latestVitals.date).toLocaleDateString()],
-          ['Weight', `${latestVitals.weight} kg`, new Date(latestVitals.date).toLocaleDateString()]
-        ],
-        headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], fontSize: 9 },
-        styles: { fontSize: 8, cellPadding: 2 },
-        margin: { left: 14, right: 14 }
+      doc.setFontSize(14);
+      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text((patient.name || "Unknown Patient").toUpperCase(), 120, 22);
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'normal');
+      doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 120, 28);
+      doc.text(`Contact: ${patient.contact || 'N/A'}`, 120, 34);
+      doc.text(`Blood Group: ${patient.bloodGroup || 'N/A'}`, 120, 40);
+
+      currentY = 55;
+
+      // Patient Demographics Box
+      doc.setDrawColor(226, 232, 240);
+      doc.rect(14, currentY, 182, 25);
+      doc.setFontSize(9);
+      doc.setFont(undefined, 'bold');
+      doc.text("PATIENT DEMOGRAPHICS", 18, currentY + 6);
+      doc.setFont(undefined, 'normal');
+      doc.text(`Address: ${patient.address || 'Not specified'}`, 18, currentY + 12);
+      doc.text(`Medical History: ${patient.medicalHistory || 'None reported'}`, 18, currentY + 18);
+      doc.text(`Allergies: ${patient.allergies || 'None reported'}`, 120, currentY + 18);
+      currentY += 35;
+
+      // Clinical History / Visit Timeline
+      doc.setFontSize(14);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("CLINICAL HISTORY & VISIT TIMELINE", 14, currentY);
+      currentY += 8;
+
+      patientVisits.forEach((visit, index) => {
+        if (currentY > 230) { doc.addPage(); currentY = 20; }
+        
+        doc.setFillColor(241, 245, 249);
+        doc.rect(14, currentY, 182, 7, 'F');
+        doc.setFontSize(10);
+        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+        doc.setFont(undefined, 'bold');
+        doc.text(`${new Date(visit.date).toLocaleDateString()} — ${visit.diagnosis}`, 18, currentY + 5);
+        currentY += 10;
+
+        doc.setFontSize(9);
+        doc.setFont(undefined, 'normal');
+        const summaryText = visit.clinicalSummary || "No clinical summary recorded.";
+        const summary = doc.splitTextToSize(`Visit Summary: ${summaryText}`, 175);
+        doc.text(summary, 18, currentY);
+        currentY += (summary.length * 4) + 6;
       });
-      currentY = (doc as any).lastAutoTable.finalY + 20;
-    }
 
-    // Doctor Signature & Disclaimer
-    if (currentY > 230) { doc.addPage(); currentY = 30; }
-    
-    doc.setDrawColor(200, 200, 200);
-    doc.line(120, currentY + 15, 190, currentY + 15);
-    doc.setFontSize(10);
-    doc.text("Clinician Signature", 120, currentY + 20);
-    doc.text(`Dr. ${doctor?.name || '________________'}`, 120, currentY + 25);
+      // Latest Assessment & Plan (Aggregated or from latest visit)
+      const latestVisit = patientVisits[0];
+      if (latestVisit && latestVisit.soapNote) {
+        if (currentY > 200) { doc.addPage(); currentY = 20; }
+        else { currentY += 5; }
 
-    currentY += 40;
-    doc.setFontSize(8);
-    doc.setTextColor(150, 150, 150);
-    const disclaimer = "DISCLAIMER: This clinical dossier is a digital health record generated by MediSense Pro. AI-generated summaries and analyses are intended for decision support only and must be clinically correlated by a licensed medical professional. The final clinical responsibility rests with the signing physician.";
-    const splitDisclaimer = doc.splitTextToSize(disclaimer, 180);
-    doc.text(splitDisclaimer, 14, currentY);
+        const sections = [
+          { title: "ASSESSMENT", content: latestVisit.soapNote.Assessment, color: primaryColor },
+          { title: "PLAN", content: latestVisit.soapNote.Plan, color: primaryColor }
+        ];
 
-    // Page Numbers Footer
-    const totalPages = (doc as any).internal.getNumberOfPages();
-    for (let i = 1; i <= totalPages; i++) {
-      doc.setPage(i);
+        sections.forEach(sec => {
+          if (!sec.content) return;
+          doc.setFontSize(12);
+          doc.setTextColor(sec.color[0], sec.color[1], sec.color[2]);
+          doc.setFont(undefined, 'bold');
+          doc.text(sec.title, 14, currentY);
+          currentY += 6;
+          
+          doc.setFontSize(9);
+          doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+          doc.setFont(undefined, 'normal');
+          
+          // Robust bullet splitting: handles newlines, sentences, and numbered lists (1. 2.)
+          const lines = (String(sec.content) || "")
+            .split(/\n|(?<=\.)\s+(?=[A-Z])|(?<=\d)\.\s+/)
+            .map(l => l.trim().replace(/^\d+\.\s*/, '')) // Remove leading numbers
+            .filter(l => l.length > 2);
+
+          lines.forEach(line => {
+            if (currentY > 275) { doc.addPage(); currentY = 20; }
+            const cleanedLine = cleanClinicalText(line);
+            const text = cleanedLine.startsWith('•') ? cleanedLine : `• ${cleanedLine}`;
+            const split = doc.splitTextToSize(text, 175);
+            doc.text(split, 18, currentY);
+            currentY += (split.length * 4);
+          });
+          currentY += 6;
+        });
+      }
+
+      // --- PAGE 2: PRESCRIPTIONS, LABS, VITALS ---
+      doc.addPage();
+      currentY = 20;
+
+      // Prescriptions Section
+      doc.setFontSize(14);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("PRESCRIPTIONS", 14, currentY);
+      currentY += 8;
+
+      if (patientPrescriptions.length === 0) {
+        doc.setFontSize(10);
+        doc.setFont(undefined, 'normal');
+        doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
+        doc.text("No active prescriptions recorded.", 14, currentY);
+        currentY += 10;
+      } else {
+        patientPrescriptions.slice(0, 3).forEach(p => { // Show last 3 for brevity
+          if (currentY > 250) { doc.addPage(); currentY = 20; }
+          doc.setFontSize(10);
+          doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+          doc.setFont(undefined, 'bold');
+          doc.text(`${new Date(p.date).toLocaleDateString()} — ${p.diagnosis || 'General Prescription'}`, 14, currentY);
+          currentY += 5;
+          
+          p.medications.forEach(m => {
+            doc.setFont(undefined, 'normal');
+            doc.text(`• ${m.name} (${m.dosage}) — ${m.frequency} for ${m.duration}`, 20, currentY);
+            currentY += 5;
+          });
+          currentY += 5;
+        });
+      }
+
+      // Lab Analysis Summary
+      currentY += 5;
+      doc.setFontSize(14);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("LAB ANALYSIS SUMMARY", 14, currentY);
+      currentY += 8;
+
+      if (patientAnalyzedReports.length === 0) {
+        doc.setFontSize(10);
+        doc.setFont(undefined, 'normal');
+        doc.text("No lab reports analyzed.", 14, currentY);
+        currentY += 10;
+      } else {
+        patientAnalyzedReports.slice(0, 3).forEach(report => {
+          doc.setFontSize(10);
+          doc.setFont(undefined, 'bold');
+          doc.text(`${report.fileName} (${new Date(report.uploadDate).toLocaleDateString()})`, 14, currentY);
+          currentY += 5;
+          doc.setFontSize(9);
+          doc.setFont(undefined, 'normal');
+          const summaryText = report.summary || "No summary available.";
+          const summary = doc.splitTextToSize(summaryText, 175);
+          doc.text(summary, 14, currentY);
+          currentY += (summary.length * 4) + 5;
+        });
+      }
+
+      // Abnormal Findings (Aggregated) - Table Form with character-spacing fix
+      const allAbnormal = Array.from(new Set(patientAnalyzedReports.flatMap(r => r.extractedData.abnormalValues || [])));
+      
+      if (allAbnormal.length > 0) {
+        currentY += 5;
+        doc.setFontSize(12);
+        doc.setTextColor(220, 38, 38); // Red
+        doc.setFont(undefined, 'bold');
+        doc.text("CONSOLIDATED ABNORMAL FINDINGS", 14, currentY);
+        currentY += 5;
+
+        autoTable(doc, {
+          startY: currentY,
+          head: [['CLINICAL ALERTS & ABNORMALITIES']],
+          body: allAbnormal.map(val => [cleanClinicalText(val)]),
+          theme: 'grid',
+          headStyles: { fillColor: [220, 38, 38], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10 },
+          bodyStyles: { fontSize: 9, textColor: [153, 27, 27], fontStyle: 'bold' },
+          margin: { left: 14, right: 14 },
+          styles: { cellPadding: 3, lineColor: [252, 165, 165], lineWidth: 0.1 }
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 10;
+      }
+
+      // Latest Vitals Table
+      const latestVitals = localVitals[0];
+      if (latestVitals) {
+        currentY += 10;
+        doc.setFontSize(12);
+        doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+        doc.setFont(undefined, 'bold');
+        doc.text("LATEST CLINICAL VITALS", 14, currentY);
+        currentY += 5;
+
+        autoTable(doc, {
+          startY: currentY,
+          head: [['Metric', 'Value', 'Date Recorded']],
+          body: [
+            ['Blood Pressure', latestVitals.bp, new Date(latestVitals.date).toLocaleDateString()],
+            ['Heart Rate', `${latestVitals.hr} bpm`, new Date(latestVitals.date).toLocaleDateString()],
+            ['SpO2', `${latestVitals.spo2}%`, new Date(latestVitals.date).toLocaleDateString()],
+            ['Temperature', `${latestVitals.temp}°C`, new Date(latestVitals.date).toLocaleDateString()],
+            ['Weight', `${latestVitals.weight} kg`, new Date(latestVitals.date).toLocaleDateString()]
+          ],
+          headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], fontSize: 9 },
+          styles: { fontSize: 8, cellPadding: 2 },
+          margin: { left: 14, right: 14 }
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 20;
+      }
+
+      // Doctor Signature & Disclaimer
+      if (currentY > 230) { doc.addPage(); currentY = 30; }
+      
+      doc.setDrawColor(200, 200, 200);
+      doc.line(120, currentY + 15, 190, currentY + 15);
+      doc.setFontSize(10);
+      doc.text("Clinician Signature", 120, currentY + 20);
+      doc.text(`Dr. ${doctor?.name || '________________'}`, 120, currentY + 25);
+
+      currentY += 40;
       doc.setFontSize(8);
       doc.setTextColor(150, 150, 150);
-      doc.text(`Page ${i} of ${totalPages}`, 180, 285);
-    }
+      const disclaimerText = "DISCLAIMER: This clinical dossier is a digital health record generated by MediSense Pro. AI-generated summaries and analyses are intended for decision support only and must be clinically correlated by a licensed medical professional. The final clinical responsibility rests with the signing physician.";
+      const splitDisclaimer = doc.splitTextToSize(disclaimerText, 180);
+      doc.text(splitDisclaimer, 14, currentY);
 
-    doc.save(`MediSense_Record_${patient.name.replace(/\s+/g, '_')}.pdf`);
+      // Page Numbers Footer
+      const totalPages = (doc as any).internal.getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFontSize(8);
+        doc.setTextColor(150, 150, 150);
+        doc.text(`Page ${i} of ${totalPages}`, 180, 285);
+      }
+
+      doc.save(`MediSense_Record_${patient.name.replace(/\s+/g, '_')}.pdf`);
+    } catch (error) {
+      console.error("PDF Generation Error:", error);
+      alert("Failed to generate PDF report. Please check the console for details.");
+    }
   };
 
   const handlePrintPrescription = (prescriptionId: string) => {
@@ -899,141 +911,168 @@ export default function PatientProfile() {
     }, 100);
   };
 
-  const handleExportLabReportPDF = (report: any) => {
-    const doc = new jsPDF();
-    const primaryColor = [15, 118, 110]; // Teal-600
-    const alertColor = [220, 38, 38]; // Red-600
-    const textColor = [30, 41, 59]; // Slate-800
+  // Utility to clean clinical text from noise and weird formatting
+  const cleanClinicalText = (str: string) => {
+    if (!str) return "";
+    // Remove weird character noise like "&" between letters or HTML entity residue
+    let cleaned = str.replace(/&([a-zA-Z0-9])/g, '$1').replace(/&/g, '');
     
-    // Header Section
-    doc.setFillColor(248, 250, 252);
-    doc.rect(0, 0, 210, 40, 'F');
-    doc.setFontSize(20);
-    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.setFont(undefined, 'bold');
-    doc.text("MediSense Pro - Lab Analysis", 14, 20);
-    
-    doc.setFontSize(10);
-    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
-    doc.setFont(undefined, 'normal');
-    doc.text(`Patient: ${patient.name} | MRN: ${patient.mrn}`, 14, 28);
-    doc.text(`Report File: ${report.fileName} | Analyzed: ${new Date(report.uploadDate).toLocaleDateString()}`, 14, 34);
-    
-    let currentY = 50;
+    // Fix "T o t a l" style spacing: if more than 30% characters are spaces
+    const spaceCount = (cleaned.match(/\s/g) || []).length;
+    if (spaceCount > cleaned.length * 0.3 && cleaned.length > 10) {
+      cleaned = cleaned.replace(/\s/g, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+    }
+    return cleaned.replace(/\s\s+/g, ' ').trim();
+  };
 
-    // AI Summary
-    doc.setFontSize(12);
-    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.setFont(undefined, 'bold');
-    doc.text("CLINICAL SUMMARY", 14, currentY);
-    currentY += 6;
-    doc.setFontSize(10);
-    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
-    doc.setFont(undefined, 'normal');
-    const splitSummary = doc.splitTextToSize(report.summary, 180);
-    doc.text(splitSummary, 14, currentY);
-    currentY += (splitSummary.length * 5) + 10;
+  const handleExportLabReportPDF = (report: AnalyzedReport) => {
+    try {
+      const doc = new jsPDF();
+      const primaryColor = [15, 118, 110];
+      const textColor = [30, 41, 59];
+      const alertColor = [220, 38, 38];
+      let currentY = 15;
 
-    // Abnormal Findings (High Priority)
-    if (report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0) {
-      doc.setFillColor(254, 242, 242);
-      doc.rect(14, currentY, 182, (report.extractedData.abnormalValues.length * 5) + 8, 'F');
-      doc.setFontSize(11);
-      doc.setTextColor(alertColor[0], alertColor[1], alertColor[2]);
+      // Header
+      doc.setFillColor(248, 250, 252);
+      doc.rect(0, 0, 210, 40, 'F');
+      doc.setFontSize(22);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
       doc.setFont(undefined, 'bold');
-      doc.text("ABNORMAL FINDINGS DETECTED", 18, currentY + 6);
-      currentY += 12;
+      doc.text("MediSense Pro - Lab Analysis", 14, 20);
       
       doc.setFontSize(10);
+      doc.setTextColor(71, 85, 105);
       doc.setFont(undefined, 'normal');
-      report.extractedData.abnormalValues.forEach((val: string) => {
-        if (currentY > 275) { doc.addPage(); currentY = 20; }
-        doc.text(`• ${val}`, 22, currentY);
-        currentY += 5;
-      });
-      currentY += 10;
-    }
+      doc.text(`Patient: ${patient?.name || 'N/A'} | MRN: ${patient?.mrn || 'N/A'}`, 14, 30);
+      doc.text(`Report File: ${report.fileName} | Analyzed: ${new Date(report.uploadDate).toLocaleDateString()}`, 14, 36);
 
-    // Extracted Data Table
-    const extractedTests = report.extractedData.extractedTests || [];
-    let tableData = extractedTests.map((t: any) => [
-      t.testName,
-      t.result || "-",
-      t.referenceRange || "-",
-      t.isAbnormal ? "ABNORMAL" : "Normal"
-    ]);
+      currentY = 50;
 
-    if (tableData.length > 0) {
-      if (currentY > 230) { doc.addPage(); currentY = 20; }
+      // Summary
       doc.setFontSize(12);
       doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
       doc.setFont(undefined, 'bold');
-      doc.text("EXTRACTED LABORATORY DATA", 14, currentY);
-      currentY += 5;
-
-      (doc as any).autoTable({
-        startY: currentY,
-        head: [['TEST DESCRIPTION', 'RESULT', 'REFERENCE RANGE', 'STATUS']],
-        body: tableData,
-        headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], textColor: [255, 255, 255], fontSize: 9 },
-        bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
-        columnStyles: {
-          3: { fontStyle: 'bold' }
-        },
-        didParseCell: (data: any) => {
-          if (data.section === 'body' && data.column.index === 3 && data.cell.raw === 'ABNORMAL') {
-            data.cell.styles.textColor = [220, 38, 38];
-          }
-        },
-        margin: { left: 14, right: 14 },
-        styles: { cellPadding: 2.5 }
-      });
-      
-      currentY = (doc as any).lastAutoTable.finalY + 12;
-    }
-
-    // Insights & Recommendations (Side by Side if space permits, or stacked)
-    const sections = [
-      { title: "CLINICAL INSIGHTS", content: report.insights, color: primaryColor },
-      { title: "RECOMMENDATIONS", content: report.recommendations, color: primaryColor }
-    ];
-
-    sections.forEach(sec => {
-      if (!sec.content) return;
-      if (currentY > 250) { doc.addPage(); currentY = 20; }
-      
-      doc.setFontSize(11);
-      doc.setTextColor(sec.color[0], sec.color[1], sec.color[2]);
-      doc.setFont(undefined, 'bold');
-      doc.text(sec.title, 14, currentY);
+      doc.text("CLINICAL SUMMARY", 14, currentY);
       currentY += 6;
-      
       doc.setFontSize(10);
       doc.setTextColor(textColor[0], textColor[1], textColor[2]);
       doc.setFont(undefined, 'normal');
-      
-      const lines = sec.content.split(/[•\n]/).map((l: string) => l.trim()).filter((l: string) => l.length > 2);
-      lines.forEach((line: string) => {
-        if (currentY > 275) { doc.addPage(); currentY = 20; }
-        const bulletLine = `• ${line.replace(/^•\s*/, '')}`;
-        const splitLine = doc.splitTextToSize(bulletLine, 175);
-        doc.text(splitLine, 18, currentY);
-        currentY += (splitLine.length * 5);
-      });
-      currentY += 8;
-    });
+      const summaryText = cleanClinicalText(report.summary || "");
+      const splitSummary = doc.splitTextToSize(summaryText, 180);
+      doc.text(splitSummary, 14, currentY);
+      currentY += (splitSummary.length * 5) + 10;
 
-    // Footer
-    const totalPages = (doc as any).internal.getNumberOfPages();
-    for (let i = 1; i <= totalPages; i++) {
-      doc.setPage(i);
+      // Abnormal Findings
+      if (report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0) {
+        doc.setFillColor(254, 242, 242);
+        doc.rect(14, currentY, 182, (report.extractedData.abnormalValues.length * 5) + 8, 'F');
+        doc.setFontSize(11);
+        doc.setTextColor(alertColor[0], alertColor[1], alertColor[2]);
+        doc.setFont(undefined, 'bold');
+        doc.text("ABNORMAL FINDINGS DETECTED", 18, currentY + 6);
+        currentY += 12;
+        
+        doc.setFontSize(10);
+        doc.setFont(undefined, 'normal');
+        report.extractedData.abnormalValues.forEach((val: string) => {
+          if (currentY > 275) { doc.addPage(); currentY = 20; }
+          const cleanedVal = cleanClinicalText(val);
+          doc.text(`• ${cleanedVal}`, 22, currentY);
+          currentY += 5;
+        });
+        currentY += 10;
+      }
+
+      // Data Table
+      const extractedTests = report.extractedData.extractedTests || [];
+      let tableData = extractedTests.map((t: any) => [
+        cleanClinicalText(t.testName),
+        cleanClinicalText(t.result || "-"),
+        cleanClinicalText(t.referenceRange || "-"),
+        t.isAbnormal ? "ABNORMAL" : "Normal"
+      ]);
+
+      if (tableData.length > 0) {
+        if (currentY > 230) { doc.addPage(); currentY = 20; }
+        doc.setFontSize(12);
+        doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+        doc.setFont(undefined, 'bold');
+        doc.text("EXTRACTED LABORATORY DATA", 14, currentY);
+        currentY += 5;
+
+        autoTable(doc, {
+          startY: currentY,
+          head: [['TEST DESCRIPTION', 'RESULT', 'REFERENCE RANGE', 'STATUS']],
+          body: tableData,
+          headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], textColor: [255, 255, 255], fontSize: 9 },
+          bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
+          columnStyles: { 3: { fontStyle: 'bold' } },
+          didParseCell: (data: any) => {
+            if (data.section === 'body' && data.column.index === 3 && data.cell.raw === 'ABNORMAL') {
+              data.cell.styles.textColor = [220, 38, 38];
+            }
+          },
+          margin: { left: 14, right: 14 },
+          styles: { cellPadding: 2.5 }
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 12;
+      }
+
+      // Insights & Recommendations
+      const sections = [
+        { title: "CLINICAL INSIGHTS", content: report.insights, color: primaryColor },
+        { title: "RECOMMENDATIONS", content: report.recommendations, color: primaryColor }
+      ];
+
+      sections.forEach(sec => {
+        if (!sec.content) return;
+        if (currentY > 250) { doc.addPage(); currentY = 20; }
+        doc.setFontSize(11);
+        doc.setTextColor(sec.color[0], sec.color[1], sec.color[2]);
+        doc.setFont(undefined, 'bold');
+        doc.text(sec.title, 14, currentY);
+        currentY += 6;
+        doc.setFontSize(10);
+        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+        doc.setFont(undefined, 'normal');
+        
+        const lines = String(sec.content).split(/[•\n]/).map((l: string) => l.trim()).filter((l: string) => l.length > 2);
+        lines.forEach((line: string) => {
+          if (currentY > 275) { doc.addPage(); currentY = 20; }
+          const cleanedLine = cleanClinicalText(line);
+          const bulletLine = `• ${cleanedLine.replace(/^•\s*/, '')}`;
+          const splitLine = doc.splitTextToSize(bulletLine, 175);
+          doc.text(splitLine, 18, currentY);
+          currentY += (splitLine.length * 5);
+        });
+        currentY += 8;
+      });
+
+      // Signature Section
+      if (currentY > 230) { doc.addPage(); currentY = 40; }
+      else { currentY += 15; }
+
+      doc.setDrawColor(200, 200, 200);
+      // Lab Tech Line
+      doc.line(14, currentY + 15, 84, currentY + 15);
+      doc.setFontSize(10);
+      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+      doc.text("Lab Technician Signature", 14, currentY + 20);
       doc.setFontSize(8);
-      doc.setTextColor(150, 150, 150);
-      doc.text("REPORT ANALYSIS | MediSense Pro Clinical Assistant", 14, 285);
-      doc.text(`Page ${i} of ${totalPages}`, 180, 285);
+      doc.text("(Registered Medical Lab Tech)", 14, currentY + 24);
+
+      // Doctor Line
+      doc.line(126, currentY + 15, 196, currentY + 15);
+      doc.setFontSize(10);
+      doc.text("Authorizing Physician", 126, currentY + 20);
+      doc.text(`Dr. ${doctor?.name || '________________'}`, 126, currentY + 25);
+
+      doc.save(`LabReport_${patient?.name.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`);
+    } catch (err) {
+      console.error("Lab PDF Export Error:", err);
+      alert("Failed to export lab report PDF.");
     }
-    
-    doc.save(`Lab_Analysis_${patient.name.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
