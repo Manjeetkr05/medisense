@@ -82,15 +82,7 @@ export default function Landing() {
               className="h-14 px-8 text-lg rounded-full shadow-lg hover:shadow-xl transition-all w-full sm:w-auto"
               onClick={() => navigate("/login")}
             >
-              Access Doctor Portal <ArrowRight className="ml-2" size={20} />
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              className="h-14 px-8 text-lg rounded-full shadow-lg hover:shadow-xl transition-all w-full sm:w-auto text-teal-700 border-teal-200 hover:bg-teal-50"
-              onClick={() => navigate("/login")}
-            >
-              Patient Login <ArrowRight className="ml-2" size={20} />
+              Access Portal <ArrowRight className="ml-2" size={20} />
             </Button>
           </div>
         </div>
