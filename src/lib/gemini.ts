@@ -9,8 +9,8 @@ if (!apiKey) {
 }
 const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
-const PRIMARY_MODEL = "gemini-2.5-flash";
-const FALLBACK_MODEL = "gemini-2.0-flash";
+const PRIMARY_MODEL = "gemini-2.0-flash";
+const FALLBACK_MODEL = "gemini-1.5-flash";
 
 interface RetryOptions {
   maxRetries?: number;
@@ -22,7 +22,7 @@ async function withRetry<T>(
   fn: (model: string) => Promise<T>,
   options: RetryOptions = {}
 ): Promise<{ result: T; usedFallback: boolean }> {
-  const { maxRetries = 5, initialDelay = 2000, enableFallback = true } = options;
+  const { maxRetries = 4, initialDelay = 1000, enableFallback = true } = options;
   let lastError: any;
   let currentModel = PRIMARY_MODEL;
 
