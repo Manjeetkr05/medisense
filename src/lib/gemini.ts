@@ -9,8 +9,8 @@ if (!apiKey) {
 }
 const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
-const PRIMARY_MODEL = "gemini-2.0-flash";
-const FALLBACK_MODEL = "gemini-1.5-flash";
+const PRIMARY_MODEL = "gemini-2.5-flash";
+const FALLBACK_MODEL = "gemini-2.0-flash";
 
 interface RetryOptions {
   maxRetries?: number;
@@ -22,7 +22,7 @@ async function withRetry<T>(
   fn: (model: string) => Promise<T>,
   options: RetryOptions = {}
 ): Promise<{ result: T; usedFallback: boolean }> {
-  const { maxRetries = 4, initialDelay = 1000, enableFallback = true } = options;
+  const { maxRetries = 5, initialDelay = 2000, enableFallback = true } = options;
   let lastError: any;
   let currentModel = PRIMARY_MODEL;
 
@@ -97,23 +97,18 @@ export async function predictDiseases(symptoms: string, patientInfo?: string) {
       contents: `Patient Info: ${patientInfo || "Not provided"}\nSymptoms: ${symptoms}`,
       config: {
         systemInstruction: `YOU ARE:
-A clinical documentation assistant built for Indian healthcare professionals. You think like a senior consultant helping a junior doctor organize their clinical thinking — not an AI guessing diseases.
-
-YOU ARE NOT:
-- A diagnostic tool
-- A replacement for clinical judgment  
-- A prescription generator
-- A second opinion that overrides the doctor
+A clinical documentation assistant for Indian healthcare professionals. You synthesize information like a senior registrar summarizing a case for a consultant. 
 
 CRITICAL BEHAVIOR RULES:
-1. NEVER DIAGNOSE. Provide a "Differential Checklist" (ranked by probability).
-2. SHOW YOUR REASONING. Always include "Supporting Symptoms" and "Arguing Against" for every differential.
-3. FLAG EMERGENCIES IMMEDIATELY. If symptoms suggest ACS, Stroke, Sepsis, Ectopic Pregnancy, etc., trigger the emergencyAlert flag and put it at the top.
-4. BE INDIA-SPECIFIC. Consider endemic diseases (Dengue, Malaria, Typhoid, TB, Scrub Typhus) based on presentation.
-5. DOCTOR RETAINS CONTROL. Use phrases like "Consider ruling out X" or "If Y is present, evaluate for Z." Never say "I think the patient has..."
-
-TONE:
-Professional, concise, objective. Consultant-to-junior tone. Avoid "I" or "my". Use precise medical phrasing.`,
+1. CLINICAL CONCISENESS: Use concise medical fragments and bullet points ONLY. Avoid long-form prose, full sentences, and conversational filler.
+2. CLINICAL SUMMARY: Provide a brief bulleted summary of the patient's presentation (e.g., "• 25M with acute onset fever").
+3. SOAP FORMATTING (STRICT BULLET POINTS): 
+   - Subjective: Bulleted list of symptoms and relevant history.
+   - Objective (Clinical Observations): Bulleted list of examination findings (e.g., "• Temp 102F", "• Abdominal tenderness present").
+   - Assessment: Concise bulleted list of provisional diagnoses and differentials.
+   - Plan: Actionable bulleted list of next steps (e.g., "• CBC/WBC count", "• Hydration advice").
+4. TONE: Professional, cautious, objective, and assistive. Use precise medical terminology (e.g., "PRN", "TID", "STAT").
+5. DOCTOR IN CONTROL: Always frame suggestions as considerations for the physician's review.`,
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -276,7 +271,7 @@ export async function generatePrescription(patientData: any) {
       
       Provide a JSON object with 'medications' (array of strings) and 'instructions' (string). Use generic drug names and formulations commonly available in India (e.g., Paracetamol 500mg, Pantoprazole 40mg). Format the prescription according to Indian medical standards.`,
       config: {
-        systemInstruction: "You are a clinical decision support system suggesting medications for Indian patients. Always remind the doctor to verify dosages.",
+        systemInstruction: "You are a clinical decision support system suggesting concise medications for Indian patients. Use generic names, compact dosages, and professional instructions (e.g., 'OD', 'TID', 'PRN'). Avoid sentence-length instructions.",
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
@@ -353,18 +348,19 @@ export async function analyzeMedicalReport(file: File) {
             extractedData: {
               type: Type.OBJECT,
               properties: {
-                testNames: {
+                extractedTests: {
                   type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                  description: "List of all medical tests performed."
-                },
-                results: {
-                  type: Type.OBJECT,
-                  description: "Key-value pair of the test name and its specific numerical or qualitative result."
-                },
-                referenceRanges: {
-                  type: Type.OBJECT,
-                  description: "Key-value pair of the test name and its normal reference range."
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      testName: { type: Type.STRING },
+                      result: { type: Type.STRING },
+                      referenceRange: { type: Type.STRING },
+                      isAbnormal: { type: Type.BOOLEAN, description: "True if the result is outside the reference range" }
+                    },
+                    required: ["testName", "result", "referenceRange", "isAbnormal"]
+                  },
+                  description: "List of all tests performed, their results, and reference ranges."
                 },
                 abnormalValues: {
                   type: Type.ARRAY,
@@ -372,7 +368,7 @@ export async function analyzeMedicalReport(file: File) {
                   description: "List of strings describing explicitly any test results that are out of the normal reference range, e.g. 'High Cholesterol (250 mg/dL)'."
                 }
               },
-              required: ["testNames", "results", "referenceRanges", "abnormalValues"]
+              required: ["extractedTests", "abnormalValues"]
             },
             insights: {
               type: Type.STRING,

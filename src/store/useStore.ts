@@ -52,6 +52,9 @@ interface AppState {
   addAnalyzedReport: (report: AnalyzedReport) => Promise<void>;
   addVital: (vital: Vital) => Promise<void>;
   addVisit: (visit: Visit) => Promise<void>;
+  deleteVisit: (id: string) => Promise<void>;
+  deleteReport: (id: string, patientId: string) => Promise<void>;
+  deleteAnalyzedReport: (id: string, patientId: string) => Promise<void>;
 }
 
 export const useStore = create<AppState>()(
@@ -212,7 +215,7 @@ export const useStore = create<AppState>()(
         const newReport = { ...report, doctorId };
         
         try {
-          // Save to top-level analyzedReports (using reports collection but with specific payload)
+          // Save to top-level reports (using reports collection but with specific payload)
           const reportPayload: Report = {
             id: report.id,
             patientId: report.patientId,
@@ -221,6 +224,7 @@ export const useStore = create<AppState>()(
             diagnosis: "AI_ANALYSIS",
             content: JSON.stringify({
               fileName: report.fileName,
+              patientId: report.patientId, // Include inside for extra robustness
               extractedData: report.extractedData,
               summary: report.summary,
               insights: report.insights,
@@ -262,6 +266,45 @@ export const useStore = create<AppState>()(
           await setDoc(doc(db, "visits", newVisit.id), newVisit);
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "visits");
+        }
+      },
+      deleteVisit: async (id) => {
+        set((state) => ({
+          visits: state.visits.filter((v) => v.id !== id),
+        }));
+        
+        try {
+          const { deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "visits", id));
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, "visits");
+        }
+      },
+      deleteReport: async (id, patientId) => {
+        set((state) => ({
+          reports: state.reports.filter((r) => r.id !== id),
+        }));
+        
+        try {
+          const { deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "reports", id));
+          await deleteDoc(doc(db, "patients", patientId, "reports", id));
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, "reports");
+        }
+      },
+      deleteAnalyzedReport: async (id, patientId) => {
+        set((state) => ({
+          analyzedReports: state.analyzedReports.filter((r) => r.id !== id),
+        }));
+        
+        try {
+          const { deleteDoc } = await import("firebase/firestore");
+          // Deleting from both places
+          await deleteDoc(doc(db, "reports", id));
+          await deleteDoc(doc(db, "patients", patientId, "analyzedReports", id));
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, "reports");
         }
       },
     }),

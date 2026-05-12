@@ -36,6 +36,7 @@ body {
   font-family: "Inter", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  @apply text-slate-800 bg-slate-50;
 }
 
 @media print {

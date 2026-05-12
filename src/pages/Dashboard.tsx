@@ -97,9 +97,9 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="md:col-span-2 shadow-sm border-slate-200/60 bg-gradient-to-br from-white to-slate-50">
+        <Card className="md:col-span-2 bg-gradient-to-br from-white to-slate-50">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-slate-800">
+            <CardTitle className="flex items-center gap-2 text-slate-900">
               <Activity className="text-teal-700" size={20} />
               Clinical Documentation Assistant
             </CardTitle>
@@ -154,10 +154,10 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card className="shadow-sm border-slate-200/60">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="space-y-1">
-              <CardTitle className="text-lg flex items-center gap-2 text-slate-800">
+              <CardTitle className="text-lg flex items-center gap-2 text-slate-900">
                 <History className="text-blue-700" size={20} />
                 Recent Assessment
               </CardTitle>

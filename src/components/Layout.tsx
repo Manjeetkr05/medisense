@@ -41,7 +41,6 @@ export default function Layout() {
     { name: "Dashboard", path: "/dashboard", icon: Activity },
     { name: "Patients", path: "/patients", icon: Users },
     { name: "Clinical Analysis", path: "/symptom-checker", icon: HeartPulse },
-    { name: "Find Specialist", path: "/specialists", icon: MapPin },
     { name: "Records", path: "/history", icon: History },
     { name: "About", path: "/about", icon: Info },
   ];

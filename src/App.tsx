@@ -15,7 +15,6 @@ import SymptomChecker from "./pages/SymptomChecker";
 import History from "./pages/History";
 import AdminPanel from "./pages/AdminPanel";
 import Profile from "./pages/Profile";
-import SpecialistFinder from "./pages/SpecialistFinder";
 import About from "./pages/About";
 import { useStore } from "./store/useStore";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase";
@@ -101,7 +100,10 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const patientsQuery = query(collection(db, "patients"), where("doctorId", "==", doctor.id));
       unsubscribePatients = onSnapshot(patientsQuery, (snapshot) => {
         const patientsData: Patient[] = [];
-        snapshot.forEach((doc) => patientsData.push(doc.data() as Patient));
+        snapshot.forEach((doc) => {
+          const data = doc.data();
+          patientsData.push({ id: doc.id, ...data } as Patient);
+        });
         setPatients(patientsData);
       }, (error) => handleFirestoreError(error, OperationType.LIST, "patients"));
 
@@ -116,8 +118,8 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
             try {
               const parsed = JSON.parse(data.content);
               analyzedData.push({
-                id: data.id,
-                patientId: data.patientId,
+                id: data.id || doc.id,
+                patientId: data.patientId || parsed.patientId,
                 doctorId: data.doctorId,
                 fileName: parsed.fileName || "Analyzed Report",
                 uploadDate: data.date,
@@ -130,7 +132,7 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
               console.error("Failed to parse AI_ANALYSIS report", e);
             }
           } else {
-            reportsData.push(data as Report);
+            reportsData.push({ id: doc.id, ...data } as Report);
           }
         });
         
@@ -141,21 +143,21 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
       const prescriptionsQuery = query(collection(db, "prescriptions"), where("doctorId", "==", doctor.id));
       unsubscribePrescriptions = onSnapshot(prescriptionsQuery, (snapshot) => {
         const prescriptionsData: Prescription[] = [];
-        snapshot.forEach((doc) => prescriptionsData.push(doc.data() as Prescription));
+        snapshot.forEach((doc) => prescriptionsData.push({ id: doc.id, ...doc.data() } as Prescription));
         setPrescriptions(prescriptionsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       }, (error) => handleFirestoreError(error, OperationType.LIST, "prescriptions"));
 
       const symptomChecksQuery = query(collection(db, "symptomChecks"), where("doctorId", "==", doctor.id));
       unsubscribeSymptomChecks = onSnapshot(symptomChecksQuery, (snapshot) => {
         const checksData: SymptomCheck[] = [];
-        snapshot.forEach((doc) => checksData.push(doc.data() as SymptomCheck));
+        snapshot.forEach((doc) => checksData.push({ id: doc.id, ...doc.data() } as SymptomCheck));
         setSymptomHistory(checksData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       }, (error) => handleFirestoreError(error, OperationType.LIST, "symptomChecks"));
 
       const visitsQuery = query(collection(db, "visits"), where("doctorId", "==", doctor.id));
       unsubscribeVisits = onSnapshot(visitsQuery, (snapshot) => {
         const visitsData: any[] = [];
-        snapshot.forEach((doc) => visitsData.push(doc.data()));
+        snapshot.forEach((doc) => visitsData.push({ id: doc.id, ...doc.data() }));
         setVisits(visitsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       }, (error) => handleFirestoreError(error, OperationType.LIST, "visits"));
 
@@ -208,7 +210,6 @@ export default function App() {
             <Route path="/history" element={<History />} />
             <Route path="/admin" element={<AdminPanel />} />
             <Route path="/profile" element={<Profile />} />
-            <Route path="/specialists" element={<SpecialistFinder />} />
             <Route path="/about" element={<About />} />
           </Route>
 

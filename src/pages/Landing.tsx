@@ -8,7 +8,7 @@ import {
   Users,
   HeartPulse,
   FileText,
-  MapPin,
+  Pill,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 
@@ -57,24 +57,7 @@ export default function Landing() {
             AI-assisted clinical documentation, differential checklists, and patient management — designed for India's healthcare reality.
           </p>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-6 pb-2 max-w-4xl mx-auto">
-            <div className="flex flex-col items-center">
-              <span className="text-3xl font-bold text-teal-700">0.8</span>
-              <span className="text-sm text-slate-500 font-medium text-center mt-1">doctors per 1000 patients in India</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="text-3xl font-bold text-teal-700">3s</span>
-              <span className="text-sm text-slate-500 font-medium text-center mt-1">to generate differential checklist</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="text-3xl font-bold text-teal-700">8+</span>
-              <span className="text-sm text-slate-500 font-medium text-center mt-1">clinical tools in one platform</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="text-3xl font-bold text-teal-700">100% Free</span>
-              <span className="text-sm text-slate-500 font-medium text-center mt-1">for rural healthcare workers</span>
-            </div>
-          </div>
+
 
           <div className="pt-8 flex flex-col sm:flex-row items-center justify-center gap-4 w-full px-4">
             <Button
@@ -87,52 +70,48 @@ export default function Landing() {
           </div>
         </div>
 
-        <div className="mt-24 grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl z-10 w-full">
-          {[
-            {
-              icon: Activity,
-              title: "Differential Checklist",
-              desc: "Advanced AI analysis of patient symptoms to suggest possible conditions and clinical next steps.",
-            },
-            {
-              icon: Users,
-              title: "Patient Tracking",
-              desc: "Securely manage your patient roster, track assessment history, and monitor health trends.",
-            },
-            {
-              icon: ShieldCheck,
-              title: "Evidence-Based",
-              desc: "Built for medical professionals to augment clinical judgment with structured AI insights.",
-            },
-            {
-              icon: HeartPulse,
-              title: "Vitals Tracker",
-              desc: "Log and monitor essential patient vitals over time for comprehensive health insights.",
-            },
-            {
-              icon: FileText,
-              title: "PDF Report Export",
-              desc: "Generate and export detailed clinical summary reports for patient records and referrals.",
-            },
-            {
-              icon: MapPin,
-              title: "Nearby Specialist Finder",
-              desc: "Locate and refer patients to nearby trusted medical specialists and facilities.",
-            },
-          ].map((feature, i) => (
-            <div
-              key={i}
-              className="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center text-center hover:shadow-md transition-shadow"
-            >
-              <div className="h-14 w-14 bg-teal-50 text-teal-700 rounded-2xl flex items-center justify-center mb-6">
-                <feature.icon size={28} />
+        <div className="mt-24 max-w-5xl z-10 w-full px-4">
+          <div className="text-center mb-12">
+            <h3 className="text-2xl font-bold text-slate-900">The Clinical Workflow</h3>
+            <p className="text-slate-500 mt-2">Streamlined from intake to prescription.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            {[
+              {
+                icon: Users,
+                title: "1. Patient Intake",
+                desc: "Securely register and manage patient history.",
+              },
+              {
+                icon: Activity,
+                title: "2. AI Differential",
+                desc: "Generate checklists based on symptoms.",
+              },
+              {
+                icon: FileText,
+                title: "3. SOAP Notes",
+                desc: "Auto-structured clinical documentation.",
+              },
+              {
+                icon: Pill,
+                title: "4. Prescriptions",
+                desc: "Draft and export treatment plans easily.",
+              },
+            ].map((feature, i) => (
+              <div
+                key={i}
+                className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col items-center text-center hover:shadow-md transition-shadow duration-200"
+              >
+                <div className="h-14 w-14 bg-teal-50 text-teal-700 rounded-2xl flex items-center justify-center mb-6">
+                  <feature.icon size={28} />
+                </div>
+                <h4 className="text-lg font-bold mb-3 text-slate-900">
+                  {feature.title}
+                </h4>
+                <p className="text-sm text-slate-500 leading-relaxed">{feature.desc}</p>
               </div>
-              <h3 className="text-xl font-semibold mb-3 text-slate-900">
-                {feature.title}
-              </h3>
-              <p className="text-slate-500 leading-relaxed">{feature.desc}</p>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </main>
 

@@ -22,7 +22,7 @@ export default function About() {
                <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
                  <Shield size={24} />
                </div>
-               <CardTitle className="text-xl">For Doctors</CardTitle>
+               <CardTitle className="text-xl text-slate-900">For Doctors</CardTitle>
              </div>
           </CardHeader>
           <CardContent className="text-slate-600 space-y-2">
@@ -35,24 +35,7 @@ export default function About() {
           </CardContent>
         </Card>
 
-        <Card className="border-slate-200 hover:border-teal-200 transition-colors">
-          <CardHeader>
-             <div className="flex items-center gap-3 mb-2">
-               <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
-                 <UserCheck size={24} />
-               </div>
-               <CardTitle className="text-xl">For Patients</CardTitle>
-             </div>
-          </CardHeader>
-          <CardContent className="text-slate-600 space-y-2">
-            <p>
-              The Patient Portal bridges the gap between appointments, allowing patients to access their records, track vital signs, review prescriptions, and find nearby specialists.
-            </p>
-            <p>
-              We believe informed patients are empowered to take charge of their own health journeys.
-            </p>
-          </CardContent>
-        </Card>
+
       </div>
 
       <Card className="border-teal-200 bg-gradient-to-br from-teal-50 to-white shadow-md relative overflow-hidden">
@@ -64,7 +47,7 @@ export default function About() {
              </div>
              <div>
                <p className="text-sm font-bold text-teal-600 tracking-wider uppercase">United Nations Goal 3</p>
-               <CardTitle className="text-2xl text-slate-800">Good Health and Well-being</CardTitle>
+               <CardTitle className="text-2xl text-slate-900">Good Health and Well-being</CardTitle>
              </div>
           </div>
         </CardHeader>
@@ -76,7 +59,7 @@ export default function About() {
             MediSense Pro aligns directly with the UN's Sustainable Development Goal (SDG) 3 by promoting better healthcare accessibility and delivery. By enabling doctors to spend less time on paperwork and more time on patient care, we contribute to increased health system efficiency. 
           </p>
           <p>
-            Furthermore, by granting patients unparalleled access to their own medical data and connecting them securely with specialists, we foster a truly patient-centric healthcare environment capable of bridging disparities.
+            Furthermore, by granting doctors unparalleled access to intelligent medical data, we foster a truly patient-centric healthcare environment capable of bridging disparities.
           </p>
           <div className="pt-4 border-t border-teal-100 italic text-sm text-slate-500">
             Developed with a commitment to sustainable, equitable global health innovation.

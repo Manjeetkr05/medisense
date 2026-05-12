@@ -167,11 +167,7 @@ export default function SymptomChecker() {
 
       setSaveSuccess(true);
       
-      if (severity === "High" && window.confirm("This is a HIGH SEVERITY case. Would you like to use the Specialist Finder to locate a nearby expert?")) {
-        navigate("/specialists", { state: { diagnosis: selectedDiagnosis } });
-      } else {
-        setTimeout(() => navigate(`/patients/${activePatientId}`), 1500);
-      }
+      setTimeout(() => navigate(`/patients/${activePatientId}`), 1500);
     } catch (err: any) {
       setError("Failed to save visit record: " + err.message);
     } finally {
@@ -434,11 +430,6 @@ export default function SymptomChecker() {
                   <p className="text-slate-800 font-medium mb-4">
                     Recommended: <span className="font-bold text-blue-700">{results.recommendedSpecialist || "None specified"}</span>
                   </p>
-                  {results.recommendedSpecialist && (
-                    <Button onClick={() => navigate("/specialists", { state: { specialty: results.recommendedSpecialist }})} variant="default" className="w-full bg-blue-600 hover:bg-blue-700">
-                      <MapPin size={16} className="mr-2" /> Find Nearby Specialist
-                    </Button>
-                  )}
                 </CardContent>
               </Card>
 

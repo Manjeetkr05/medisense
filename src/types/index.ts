@@ -156,9 +156,15 @@ export interface AnalyzedReport {
   fileName: string;
   uploadDate: string;
   extractedData: {
-    testNames: string[];
-    results: Record<string, string>;
-    referenceRanges: Record<string, string>;
+    testNames?: string[];
+    results?: Record<string, string>;
+    referenceRanges?: Record<string, string>;
+    extractedTests?: {
+      testName: string;
+      result: string;
+      referenceRange: string;
+      isAbnormal: boolean;
+    }[];
     abnormalValues: string[];
   };
   summary: string;

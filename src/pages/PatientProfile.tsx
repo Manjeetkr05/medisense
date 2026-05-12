@@ -25,6 +25,7 @@ import {
   HeartPulse,
   PlusCircle,
   History as HistoryIcon,
+  Trash2,
 } from "lucide-react";
 import { generateReport, generatePrescription, analyzeMedicalReport } from "../lib/gemini";
 import { Vital, MedicationItem, Visit } from "../types";
@@ -33,6 +34,20 @@ import { db } from "../firebase";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+
+const formatClinicalDate = (dateStr: string) => {
+  if (!dateStr) return 'N/A';
+  try {
+    const date = new Date(dateStr);
+    const day = date.getDate();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const month = months[date.getMonth()];
+    const year = date.getFullYear();
+    return `${day} ${month} ${year}`;
+  } catch (e) {
+    return dateStr;
+  }
+};
 
 export default function PatientProfile() {
   const { id } = useParams<{ id: string }>();
@@ -71,6 +86,7 @@ export default function PatientProfile() {
   
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingPrescription, setIsGeneratingPrescription] = useState(false);
+  const [isSavingPrescription, setIsSavingPrescription] = useState(false);
   const [printingPrescriptionId, setPrintingPrescriptionId] = useState<string | null>(null);
   const [pendingReport, setPendingReport] = useState<{ content: string, diagnosis: string } | null>(null);
   const [pendingPrescription, setPendingPrescription] = useState<{ medications: MedicationItem[], instructions: string, diagnosis: string } | null>(null);
@@ -96,68 +112,14 @@ export default function PatientProfile() {
     const unsub = onSnapshot(q, (snapshot) => {
       const data: Vital[] = [];
       snapshot.forEach(doc => data.push(doc.data() as Vital));
+      snapshot.forEach(doc => data.push({ id: doc.id, ...doc.data() } as Vital));
       setLocalVitals(data);
     });
     return () => unsub();
   }, [patient?.id]);
 
-  // Fetch visits from Firestore
-  useEffect(() => {
-    if (!patient) return;
-    const visitsRef = collection(db, "visits");
-    const q = query(visitsRef, where("patientId", "==", patient.id), orderBy("date", "desc"));
-    const unsub = onSnapshot(q, (snapshot) => {
-      const data: Visit[] = [];
-      snapshot.forEach(doc => data.push(doc.data() as Visit));
-      setVisits(data);
-    });
-    return () => unsub();
-  }, [patient?.id]);
-
-  // Fetch prescriptions from Firestore
-  useEffect(() => {
-    if (!patient) return;
-    const q = query(
-      collection(db, "patients", patient.id, "prescriptions"),
-      orderBy("date", "desc")
-    );
-    const unsub = onSnapshot(q, (snapshot) => {
-      const data: any[] = [];
-      snapshot.forEach((doc) => data.push(doc.data()));
-      setPrescriptions(data);
-    });
-    return () => unsub();
-  }, [patient?.id]);
-
-  // Fetch reports from Firestore
-  useEffect(() => {
-    if (!patient) return;
-    const q = query(
-      collection(db, "patients", patient.id, "reports"),
-      orderBy("date", "desc")
-    );
-    const unsub = onSnapshot(q, (snapshot) => {
-      const data: any[] = [];
-      snapshot.forEach((doc) => data.push(doc.data()));
-      setReports(data);
-    });
-    return () => unsub();
-  }, [patient?.id]);
-
-  // Fetch analyzed reports from Firestore
-  useEffect(() => {
-    if (!patient) return;
-    const q = query(
-      collection(db, "patients", patient.id, "analyzedReports"),
-      orderBy("uploadDate", "desc")
-    );
-    const unsub = onSnapshot(q, (snapshot) => {
-      const data: any[] = [];
-      snapshot.forEach((doc) => data.push(doc.data()));
-      setAnalyzedReports(data);
-    });
-    return () => unsub();
-  }, [patient?.id]);
+  // (Redundant listeners for visits, prescriptions, reports, and analyzedReports removed. 
+  //  App.tsx already populates the global store for these via doctor-level listeners.)
 
   if (!patient) {
     return <div className="p-8 text-center text-slate-500">Patient not found</div>;
@@ -307,6 +269,7 @@ export default function PatientProfile() {
 
   const handleSavePrescription = async () => {
     if (!pendingPrescription) return;
+    setIsSavingPrescription(true);
     try {
       await addPrescription({
         id: Date.now().toString(),
@@ -315,12 +278,13 @@ export default function PatientProfile() {
         medications: pendingPrescription.medications,
         instructions: pendingPrescription.instructions,
         diagnosis: pendingPrescription.diagnosis,
-        notes: "",
         doctorId: doctor?.id || ""
       } as any);
       setPendingPrescription(null);
     } catch (error) {
       console.error("Failed to save prescription:", error);
+    } finally {
+      setIsSavingPrescription(false);
     }
   };
 
@@ -350,124 +314,277 @@ export default function PatientProfile() {
 
   const handleExportPDF = () => {
     const doc = new jsPDF();
+    const primaryColor = [15, 118, 110]; // Teal-600
+    const secondaryColor = [71, 85, 105]; // Slate-600
+    const textColor = [31, 41, 55]; // Gray-800
     
+    // Header
     doc.setFontSize(22);
-    doc.setTextColor(15, 118, 110);
-    doc.text("MediSense Pro - Comprehensive Clinical Report", 14, 22);
+    doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("MediSense Pro", 14, 22);
     
+    doc.setFontSize(10);
+    doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
+    doc.setFont(undefined, 'normal');
+    doc.text("Advanced Clinical Documentation System", 14, 28);
+    
+    // Horizontal Line
+    doc.setDrawColor(226, 232, 240);
+    doc.line(14, 32, 196, 32);
+    
+    // Patient Information Block
     doc.setFontSize(12);
-    doc.setTextColor(0, 0, 0);
-    doc.text(`Patient: ${patient.name} (MRN: ${patient.mrn})`, 14, 32);
-    doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 14, 38);
-    doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, 44);
+    doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+    doc.setFont(undefined, 'bold');
+    doc.text("PATIENT CLINICAL SUMMARY", 14, 42);
     
-    doc.setFontSize(14);
-    doc.setTextColor(15, 118, 110);
-    doc.text("Clinical History", 14, 54);
-    doc.setFontSize(11);
-    doc.setTextColor(0,0,0);
-    doc.text(`Chief Complaints: ${patient.chiefComplaints || 'None'}`, 14, 62);
-    doc.text(`Medical History: ${patient.medicalHistory || 'None'}`, 14, 68);
-    doc.text(`Allergies: ${patient.allergies || 'None'}`, 14, 74);
+    doc.setFontSize(10);
+    doc.setFont(undefined, 'normal');
+    doc.text(`Patient Name: ${patient.name}`, 14, 50);
+    doc.text(`MRN: ${patient.mrn}`, 14, 56);
+    doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 110, 50);
+    doc.text(`Report Date: ${formatClinicalDate(new Date().toISOString())}`, 110, 56);
     
-    let currentY = 84;
+    doc.setFont(undefined, 'bold');
+    doc.text("Clinical Context:", 14, 66);
+    doc.setFont(undefined, 'normal');
     
-    if (localVitals.length > 0) {
-      doc.setFontSize(14);
-      doc.setTextColor(15, 118, 110);
-      doc.text("Recent Vitals", 14, currentY);
-      currentY += 5;
+    const drawWrappedText = (label: string, text: string, y: number) => {
+      const fullText = `${label}:`;
+      doc.setFont(undefined, 'bold');
+      doc.text(fullText, 14, y);
+      doc.setFont(undefined, 'normal');
       
-      const vitalsData = localVitals.slice(0, 5).map(v => [
-        new Date(v.date).toLocaleDateString(),
-        v.bp,
-        v.hr.toString(),
-        v.temp.toString(),
-        v.spo2.toString(),
-        v.bloodSugar.toString(),
-        v.weight.toString()
-      ]);
+      let content = text;
+      // If Chief Complaints are missing, try to use symptoms
+      if (label === "Chief Complaints" && (text.toLowerCase().includes("none") || text.length < 2)) {
+        content = latestCheck?.prediction?.soapNote?.Subjective || latestCheck?.symptoms || 'Not recorded';
+      }
+
+      const lines = content.split(/[,\n]/).map(s => s.trim()).filter(s => s.length > 0);
+      let currentY = y + 6;
+      
+      lines.forEach(line => {
+        let bulletLine = line;
+        if (!bulletLine.startsWith('•')) bulletLine = `• ${bulletLine}`;
+        const split = doc.splitTextToSize(bulletLine, 175);
+        doc.text(split, 20, currentY);
+        currentY += (split.length * 5);
+      });
+      
+      return currentY + 2;
+    };
+
+    let contextY = 72;
+    contextY = drawWrappedText("Chief Complaints", patient.chiefComplaints || 'None reported', contextY);
+    contextY = drawWrappedText("History", patient.medicalHistory || 'No significant history', contextY);
+    contextY = drawWrappedText("Allergies", patient.allergies || 'No known allergies', contextY);
+    
+    let currentY = contextY + 4;
+    
+    // Vitals Section (Present Date Only)
+    if (localVitals.length > 0) {
+      doc.setFontSize(12);
+      doc.setFont(undefined, 'bold');
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.text("CURRENT VITALS", 14, currentY);
+      currentY += 6;
+      
+      const latestVital = localVitals[0];
+      const vitalsData = [[
+        formatClinicalDate(latestVital.date),
+        latestVital.bp,
+        `${latestVital.hr} bpm`,
+        `${latestVital.temp}°C`,
+        `${latestVital.spo2}%`,
+        `${latestVital.bloodSugar} mg/dL`,
+        `${latestVital.weight} kg`
+      ]];
       
       autoTable(doc, {
         startY: currentY,
-        head: [['Date', 'BP', 'HR', 'Temp(°C)', 'SpO2(%)', 'Sugar', 'Weight(kg)']],
+        head: [['Date', 'BP', 'HR', 'Temp', 'SpO2', 'Sugar', 'Weight']],
         body: vitalsData,
-        theme: 'striped',
-        headStyles: { fillColor: [15, 118, 110] }
+        theme: 'plain',
+        headStyles: { fillColor: [248, 250, 252], textColor: primaryColor, fontStyle: 'bold' },
+        styles: { fontSize: 9, cellPadding: 3 },
+        margin: { left: 14, right: 14 }
       });
-      currentY = (doc as any).lastAutoTable.finalY + 15;
+      currentY = (doc as any).lastAutoTable.finalY + 12;
     }
     
     const latestCheck = patientChecks[0];
+    const latestPrescription = patientPrescriptions[0];
+
     if (latestCheck && latestCheck.prediction) {
-      if (currentY > 250) { doc.addPage(); currentY = 20; }
+      if (currentY > 240) { doc.addPage(); currentY = 20; }
       
-      doc.setFontSize(14);
-      doc.setTextColor(15, 118, 110);
-      doc.text("Latest AI Clinical Analysis", 14, currentY);
+      // Clinical Summary
+      doc.setFontSize(12);
+      doc.setFont(undefined, 'bold');
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.text("CLINICAL SUMMARY", 14, currentY);
       currentY += 8;
       
-      doc.setFontSize(11);
-      doc.setTextColor(0,0,0);
-      const splitSummary = doc.splitTextToSize(`Summary: ${latestCheck.prediction.clinicalSummary || 'N/A'}`, 180);
-      doc.text(splitSummary, 14, currentY);
-      currentY += splitSummary.length * 5 + 5;
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'normal');
+      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
       
+      const summaryText = latestCheck.prediction.clinicalSummary || 'Clinical evaluation in progress.';
+      const summaryLines = summaryText.split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2);
+      summaryLines.forEach(line => {
+        let bulletLine = line;
+        if (!bulletLine.startsWith('•')) bulletLine = `• ${bulletLine}`;
+        const split = doc.splitTextToSize(bulletLine, 180);
+        doc.text(split, 14, currentY);
+        currentY += split.length * 5;
+      });
+      currentY += 4;
+
+      // Diagnosis Section (Provisional vs Confirmed)
+      doc.setFont(undefined, 'bold');
+      const isConfirmed = !!latestPrescription;
+      const diagnosisText = isConfirmed 
+        ? `Doctor-Confirmed Diagnosis: ${latestPrescription.diagnosis}`
+        : `Provisional Diagnosis: ${latestCheck.prediction.differentialChecklist?.[0]?.condition || 'Under evaluation'}`;
+      
+      doc.text(diagnosisText, 14, currentY);
+      currentY += 12;
+      
+      // SOAP Sections (Professional Format)
       const soap = latestCheck.prediction.soapNote;
-      if (soap && soap.Subjective) {
-         const soapData = [
-           ['Subjective', soap.Subjective],
-           ['Objective', soap.Objective],
-           ['Assessment', soap.Assessment],
-           ['Plan', soap.Plan]
-         ];
-         autoTable(doc, {
-           startY: currentY,
-           body: soapData,
-           theme: 'grid',
-           columnStyles: { 0: { fontStyle: 'bold', cellWidth: 30 } }
-         });
-         currentY = (doc as any).lastAutoTable.finalY + 15;
+      if (soap) {
+        // Prepare Assessment content to include differentials
+        let assessmentContent = soap.Assessment || "";
+        if (!isConfirmed && latestCheck.prediction.differentialChecklist && latestCheck.prediction.differentialChecklist.length > 1) {
+          const differentials = latestCheck.prediction.differentialChecklist.slice(1).map(d => d.condition).join(', ');
+          assessmentContent += `\nDifferential diagnoses include: ${differentials}`;
+        }
+
+        const soapItems = [
+          { label: "CLINICAL OBSERVATIONS", content: soap.Objective },
+          { label: "ASSESSMENT", content: assessmentContent },
+          { label: "PLAN", content: soap.Plan }
+        ];
+
+        soapItems.forEach(item => {
+          if (!item.content) return;
+          if (currentY > 250) { doc.addPage(); currentY = 20; }
+          
+          doc.setFont(undefined, 'bold');
+          doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+          doc.text(item.label, 14, currentY);
+          currentY += 6;
+          
+          doc.setFont(undefined, 'normal');
+          doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+          
+          // Split by newline or period to create bullets
+          const rawLines = item.content.split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2);
+          rawLines.forEach(line => {
+            let text = line;
+            // Standardize bullet points
+            if (!text.startsWith('•') && !text.startsWith('-')) text = `• ${text}`;
+            else if (text.startsWith('-')) text = `• ${text.substring(1).trim()}`;
+            
+            // Realistic phrasing for observations if content is generic
+            if (item.label === "CLINICAL OBSERVATIONS" && (text.toLowerCase().includes("pending") || text.toLowerCase().includes("advised") || text.length < 5)) {
+              text = "• Clinical examination findings pending";
+            }
+
+            const splitContent = doc.splitTextToSize(text, 175);
+            for (let i = 0; i < splitContent.length; i++) {
+              if (currentY > 275) { doc.addPage(); currentY = 20; }
+              doc.text(splitContent[i], 18, currentY);
+              currentY += 5;
+            }
+          });
+          currentY += 4;
+        });
       }
     }
     
-    const latestPrescription = patientPrescriptions[0];
+    // Prescription Section
     if (latestPrescription) {
-      if (currentY > 250) { doc.addPage(); currentY = 20; }
+      doc.addPage();
+      currentY = 25;
       
-      doc.setFontSize(14);
-      doc.setTextColor(15, 118, 110);
-      doc.text("Latest Prescription", 14, currentY);
-      currentY += 8;
+      doc.setFontSize(16);
+      doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+      doc.setFont(undefined, 'bold');
+      doc.text("PRESCRIPTION (Rx)", 14, currentY);
+      currentY += 12;
       
+      // Diagnosis Label (Provisional vs Confirmed)
       doc.setFontSize(11);
-      doc.setTextColor(0,0,0);
-      doc.text(`Diagnosis: ${latestPrescription.diagnosis}`, 14, currentY);
-      currentY += 8;
+      doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+      const diagnosisLabel = latestPrescription ? "Doctor-Confirmed Diagnosis" : "Provisional Diagnosis";
+      doc.text(`${diagnosisLabel}: ${latestPrescription.diagnosis}`, 14, currentY);
+      currentY += 15;
       
-      const medsData = latestPrescription.medications.map((m: MedicationItem) => [
-        m.name,
-        m.dosage,
-        m.frequency,
-        m.duration
-      ]);
-      autoTable(doc, {
-        startY: currentY,
-        head: [['Medication', 'Dosage', 'Freq', 'Dur']],
-        body: medsData,
-        theme: 'plain',
+      // Medications Table or List
+      latestPrescription.medications.forEach((m: MedicationItem, index: number) => {
+        if (currentY > 250) { doc.addPage(); currentY = 25; }
+        
+        // Medicine Name in Bold
+        doc.setFontSize(11);
+        doc.setFont(undefined, 'bold');
+        doc.text(`${index + 1}. ${m.name.toUpperCase()}`, 14, currentY);
+        currentY += 6;
+        
+        // Medication Details in separate lines for clarity
+        doc.setFont(undefined, 'normal');
+        doc.setFontSize(10);
+        
+        // Dosage
+        doc.text(m.dosage, 20, currentY);
+        currentY += 5;
+        
+        // Frequency & Duration
+        doc.setFontSize(9);
+        doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
+        doc.text(`${m.frequency} — ${m.duration}`, 20, currentY);
+        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+        currentY += 12; // Increased spacing between medications
       });
-      currentY = (doc as any).lastAutoTable.finalY + 5;
+
+      if (latestPrescription.instructions) {
+        if (currentY > 250) { doc.addPage(); currentY = 25; }
+        currentY += 5;
+        doc.setFont(undefined, 'bold');
+        doc.text("Instructions:", 14, currentY);
+        currentY += 6;
+        doc.setFont(undefined, 'normal');
+        const splitInstructions = doc.splitTextToSize(latestPrescription.instructions, 175);
+        doc.text(splitInstructions, 14, currentY);
+        currentY += (splitInstructions.length * 5);
+      }
       
-      const splitInstructions = doc.splitTextToSize(`Instructions: ${latestPrescription.instructions}`, 180);
-      doc.text(splitInstructions, 14, currentY);
+      // Digital Signature Placeholder
+      doc.setFontSize(10);
+      doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
+      doc.text("Digitally Signed by:", 140, 260);
+      doc.setFont(undefined, 'bold');
+      doc.text(`Dr. ${doctor?.name || 'Medical Practitioner'}`, 140, 266);
+      doc.setFont(undefined, 'normal');
+      doc.text(`Reg No: ${doctor?.id?.substring(0, 8).toUpperCase() || 'REF-8821'}`, 140, 272);
     }
     
-    doc.setFontSize(9);
-    doc.setTextColor(150, 150, 150);
-    doc.text("Generated by MediSense Pro. This is a documentation aid, not a final clinical decision.", 14, 285);
+    // Footer on all pages
+    const totalPages = (doc as any).internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setTextColor(150, 150, 150);
+      doc.text("CONFIDENTIAL MEDICAL RECORD | MediSense Pro Documentation Aid", 14, 285);
+      doc.text(`Page ${i} of ${totalPages}`, 180, 285);
+      
+      doc.setFontSize(7);
+      doc.text("Disclaimer: AI-generated clinical insights are for physician support only and must be clinically correlated before final decision making.", 14, 290);
+    }
     
-    doc.save(`MediSense_Report_${patient.name.replace(/\s+/g, '_')}.pdf`);
+    doc.save(`Clinical_Report_${patient.name.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`);
   };
 
   const handlePrintPrescription = (prescriptionId: string) => {
@@ -476,6 +593,147 @@ export default function PatientProfile() {
       window.print();
       setPrintingPrescriptionId(null);
     }, 100);
+  };
+
+  const handleExportLabReportPDF = (report: any) => {
+    const doc = new jsPDF();
+    
+    doc.setFontSize(22);
+    doc.setTextColor(15, 118, 110);
+    doc.text("MediSense Pro - AI Lab Report Summary", 14, 22);
+    
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Patient: ${patient.name} (MRN: ${patient.mrn})`, 14, 32);
+    doc.text(`Age/Gender: ${patient.age} / ${patient.gender}`, 14, 38);
+    doc.text(`Report File: ${report.fileName}`, 14, 44);
+    doc.text(`Date Analyzed: ${new Date(report.uploadDate).toLocaleDateString()}`, 14, 50);
+    
+    let currentY = 60;
+
+    // Summary
+    doc.setFontSize(14);
+    doc.setTextColor(15, 118, 110);
+    doc.text("AI Summary", 14, currentY);
+    currentY += 8;
+    doc.setFontSize(11);
+    doc.setTextColor(0,0,0);
+    const splitSummary = doc.splitTextToSize(report.summary, 180);
+    doc.text(splitSummary, 14, currentY);
+    currentY += splitSummary.length * 5 + 10;
+
+    // Extracted Value Data Table
+    const extractedTests = report.extractedData.extractedTests || [];
+    const testNames = report.extractedData.testNames || [];
+    
+    let tableData = [];
+    if (extractedTests.length > 0) {
+      tableData = extractedTests.map((t: any) => [
+        t.testName,
+        t.result || "-",
+        t.referenceRange || "-",
+        t.isAbnormal ? "ABNORMAL" : "Normal"
+      ]);
+    } else if (testNames.length > 0) {
+      tableData = testNames.map((name: string) => {
+        const resultsObj = report.extractedData.results || {};
+        const rangesObj = report.extractedData.referenceRanges || {};
+        let result = resultsObj[name];
+        let range = rangesObj[name];
+        
+        if (!result) {
+          const key = Object.keys(resultsObj).find(k => k.toLowerCase().trim() === name.toLowerCase().trim());
+          if (key) result = resultsObj[key];
+        }
+        if (!range) {
+          const key = Object.keys(rangesObj).find(k => k.toLowerCase().trim() === name.toLowerCase().trim());
+          if (key) range = rangesObj[key];
+        }
+
+        const isAbnormal = report.extractedData.abnormalValues?.some((abn: string) => 
+          abn.toLowerCase().includes(name.toLowerCase())
+        );
+
+        return [name, result || "-", range || "-", isAbnormal ? "ABNORMAL" : "Normal"];
+      });
+    }
+
+    if (tableData.length > 0) {
+      if (currentY > 240) { doc.addPage(); currentY = 20; }
+      doc.setFontSize(14);
+      doc.setTextColor(15, 118, 110);
+      doc.text("Extracted Laboratory Data", 14, currentY);
+      currentY += 5;
+
+      (doc as any).autoTable({
+        startY: currentY,
+        head: [['Test Name', 'Result', 'Reference Range', 'Status']],
+        body: tableData,
+        headStyles: { fillStyle: 'fill', fillColor: [15, 118, 110], textColor: [255, 255, 255] },
+        alternateRowStyles: { fillColor: [245, 250, 250] },
+        margin: { left: 14, right: 14 },
+        didDrawPage: (data: any) => {
+          currentY = data.cursor.y + 10;
+        },
+        styles: { fontSize: 10, cellPadding: 3 }
+      });
+      
+      // Update currentY after table
+      currentY = (doc as any).lastAutoTable.finalY + 10;
+    }
+
+    // Abnormal Findings
+    if (report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0) {
+      if (currentY > 250) { doc.addPage(); currentY = 20; }
+      doc.setFontSize(14);
+      doc.setTextColor(220, 38, 38); // Red
+      doc.text("Abnormal Findings", 14, currentY);
+      currentY += 8;
+      doc.setFontSize(11);
+      doc.setTextColor(0,0,0);
+      report.extractedData.abnormalValues.forEach((val: string) => {
+        if (currentY > 270) { doc.addPage(); currentY = 20; }
+        const splitVal = doc.splitTextToSize(`• ${val}`, 180);
+        doc.text(splitVal, 14, currentY);
+        currentY += splitVal.length * 5;
+      });
+      currentY += 5;
+    }
+
+    // Insights
+    if (currentY > 250) { doc.addPage(); currentY = 20; }
+    doc.setFontSize(14);
+    doc.setTextColor(15, 118, 110);
+    doc.text("Clinical Insights", 14, currentY);
+    currentY += 8;
+    doc.setFontSize(11);
+    doc.setTextColor(0,0,0);
+    const splitInsights = doc.splitTextToSize(report.insights, 180);
+    doc.text(splitInsights, 14, currentY);
+    currentY += splitInsights.length * 5 + 5;
+
+    // Recommendations
+    if (currentY > 250) { doc.addPage(); currentY = 20; }
+    doc.setFontSize(14);
+    doc.setTextColor(15, 118, 110);
+    doc.text("Recommendations", 14, currentY);
+    currentY += 8;
+    doc.setFontSize(11);
+    doc.setTextColor(0,0,0);
+    const splitRecs = doc.splitTextToSize(report.recommendations, 180);
+    doc.text(splitRecs, 14, currentY);
+    currentY += splitRecs.length * 5 + 5;
+
+    // Footer
+    const totalPages = (doc as any).internal.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      doc.setFontSize(9);
+      doc.setTextColor(150, 150, 150);
+      doc.text("AI-generated clinical summaries are intended for decision support and require physician verification.", 14, 285);
+    }
+    
+    doc.save(`MediSense_Lab_Summary_${patient.name.replace(/\s+/g, '_')}.pdf`);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -568,10 +826,10 @@ export default function PatientProfile() {
         </Button>
       </div>
 
-      <div className="flex flex-col md:flex-row gap-6">
-        {/* Patient Details Sidebar */}
-        <div className="w-full md:w-1/3 space-y-6">
-          <Card className="shadow-sm border-slate-200/60">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left Column: Patient Details */}
+        <div className="lg:col-span-1 space-y-8">
+          <Card>
             <CardHeader className="bg-slate-50/50 pb-4 border-b border-slate-100">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -637,7 +895,7 @@ export default function PatientProfile() {
                       onChange={e => setFormData({...formData, chiefComplaints: e.target.value})}
                     />
                   ) : (
-                    <p className="mt-1 text-slate-700">{patient.chiefComplaints || "None recorded"}</p>
+                    <p className="mt-1 text-slate-900">{patient.chiefComplaints || "None recorded"}</p>
                   )}
                 </div>
                 <div>
@@ -650,7 +908,7 @@ export default function PatientProfile() {
                       onChange={e => setFormData({...formData, medicalHistory: e.target.value})}
                     />
                   ) : (
-                    <p className="mt-1 text-slate-700">{patient.medicalHistory || "None recorded"}</p>
+                    <p className="mt-1 text-slate-900">{patient.medicalHistory || "None recorded"}</p>
                   )}
                 </div>
                 <div>
@@ -662,14 +920,14 @@ export default function PatientProfile() {
                       onChange={e => setFormData({...formData, allergies: e.target.value})}
                     />
                   ) : (
-                    <p className="mt-1 text-slate-700">{patient.allergies || "None recorded"}</p>
+                    <p className="mt-1 text-slate-900">{patient.allergies || "None recorded"}</p>
                   )}
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="shadow-sm border-slate-200/60">
+          <Card>
             <CardHeader className="bg-slate-50/50 pb-4 border-b border-slate-100">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Activity size={20} className="text-blue-700" />
@@ -712,7 +970,7 @@ export default function PatientProfile() {
         </div>
 
         {/* Main Content Area */}
-        <div className="w-full md:w-2/3 space-y-6">
+        <div className="w-full lg:col-span-2 space-y-6">
           {/* Custom Tabs Navigation */}
           <div className="flex space-x-2 border-b border-slate-200 overflow-x-auto">
             <button
@@ -770,9 +1028,9 @@ export default function PatientProfile() {
           </div>
 
           {activeTab === "history" && pendingReport && (
-            <Card className="shadow-sm border-blue-200/60 bg-blue-50/30">
+            <Card className="border-blue-200/60 bg-blue-50/30">
               <CardHeader className="pb-4 border-b border-blue-100">
-                <CardTitle className="text-lg text-blue-800">Review Generated Report</CardTitle>
+                <CardTitle className="text-lg text-blue-900">Review Generated Report</CardTitle>
                 <CardDescription>Edit the report before saving to the patient's record.</CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
@@ -790,9 +1048,9 @@ export default function PatientProfile() {
           )}
 
           {activeTab === "prescriptions" && pendingPrescription && (
-            <Card className="shadow-sm border-emerald-200/60 bg-emerald-50/30">
+            <Card className="border-emerald-200/60 bg-emerald-50/30">
               <CardHeader className="pb-4 border-b border-emerald-100">
-                <CardTitle className="text-lg text-emerald-800">Review Generated Prescription</CardTitle>
+                <CardTitle className="text-lg text-emerald-900">Review Generated Prescription</CardTitle>
                 <CardDescription>Edit the prescription details before saving.</CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
@@ -847,7 +1105,7 @@ export default function PatientProfile() {
                   </div>
                 </div>
                 <div>
-                  <label className="text-sm font-semibold text-emerald-800">Instructions</label>
+                  <label className="text-sm font-semibold text-emerald-900">Instructions</label>
                   <textarea
                     className="w-full mt-1 p-3 text-sm border border-emerald-200 rounded-md focus:ring-emerald-500 focus:border-emerald-500 min-h-[100px]"
                     value={pendingPrescription.instructions}
@@ -856,7 +1114,9 @@ export default function PatientProfile() {
                 </div>
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setPendingPrescription(null)}>Cancel</Button>
-                  <Button onClick={handleSavePrescription} className="bg-emerald-600 hover:bg-emerald-700">Save Prescription</Button>
+                  <Button disabled={isSavingPrescription} onClick={handleSavePrescription} className="bg-emerald-600 hover:bg-emerald-700">
+                    {isSavingPrescription ? "Saving..." : "Save Prescription"}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -865,7 +1125,7 @@ export default function PatientProfile() {
           {/* HISTORY TAB - Clinical Timeline */}
           {activeTab === "history" && (
           <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
-            <Card className="shadow-sm border-slate-200/60">
+            <Card>
               <CardHeader className="pb-4 border-b border-slate-100">
                 <CardTitle className="text-lg">Clinical Timeline</CardTitle>
                 <CardDescription>Comprehensive history of visits from Firestore.</CardDescription>
@@ -894,50 +1154,96 @@ export default function PatientProfile() {
                             </span>
                           </div>
                         </div>
-                        <div className="text-slate-900 font-bold text-lg mb-2 flex items-center gap-2">
-                          <Stethoscope className="w-5 h-5 text-teal-600 shrink-0" />
-                          {visit.diagnosis}
+                        <div className="text-slate-900 font-bold text-lg mb-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Stethoscope className="w-5 h-5 text-teal-600 shrink-0" />
+                            {visit.diagnosis}
+                          </div>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                            onClick={() => {
+                              if (window.confirm("Are you sure you want to delete this clinical report?")) {
+                                useStore.getState().deleteVisit(visit.id);
+                              }
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </Button>
                         </div>
-                        <p className="text-sm text-slate-600 mb-3 leading-relaxed">{visit.clinicalSummary}</p>
-                        <div className="flex flex-wrap gap-1 mb-3">
+                        <div className="mb-4">
+                          <h5 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Clinical Summary</h5>
+                          <div className="bg-slate-50/50 p-3 rounded-lg border border-slate-100/50">
+                            <ul className="space-y-1">
+                              {(visit.clinicalSummary || "Clinical evaluation in progress.").split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2).map((line, idx) => (
+                                <li key={idx} className="text-sm text-slate-700 flex gap-2">
+                                  <span className="text-teal-500 mt-1">•</span>
+                                  <span>{line}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1 mb-4">
                           {visit.symptoms.split(',').map((s: string, i: number) => (
-                            <span key={i} className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">
+                            <span key={i} className="text-[10px] font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200">
                               {s.trim()}
                             </span>
                           ))}
                         </div>
+
                         {visit.redFlags?.length > 0 && (
-                          <div className="mb-3 p-2 bg-red-50 border border-red-100 rounded-lg">
-                            <h5 className="text-xs font-bold text-red-800 mb-1 flex items-center gap-1"><AlertTriangle size={12} /> Red Flags</h5>
-                            <ul className="list-disc pl-4 text-xs text-red-700 space-y-0.5">
+                          <div className="mb-4 p-2.5 bg-red-50 border border-red-100 rounded-lg">
+                            <h5 className="text-[10px] font-bold text-red-900 mb-1.5 flex items-center gap-1 uppercase tracking-widest"><AlertTriangle size={12} /> Red Flags</h5>
+                            <ul className="list-disc pl-4 text-xs text-red-800 space-y-0.5">
                               {visit.redFlags.map((flag, idx) => <li key={idx}>{flag}</li>)}
                             </ul>
                           </div>
                         )}
+
                         {visit.soapNote && (
-                          <div className="grid grid-cols-2 gap-2 mt-3">
-                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Subjective</h6>
-                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Subjective}</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+                            <div className="bg-white p-2.5 rounded-lg border border-slate-100 shadow-sm">
+                              <h6 className="text-[9px] font-bold text-teal-600 uppercase tracking-widest mb-2">Observations</h6>
+                              <ul className="space-y-1">
+                                {(visit.soapNote.Objective || "Findings pending").split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2).slice(0, 3).map((line, idx) => (
+                                  <li key={idx} className="text-[11px] text-slate-700 flex gap-1.5">
+                                    <span className="text-teal-400">•</span>
+                                    <span className="line-clamp-1">{line}</span>
+                                  </li>
+                                ))}
+                              </ul>
                             </div>
-                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Assessment</h6>
-                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Assessment}</p>
+                            <div className="bg-white p-2.5 rounded-lg border border-slate-100 shadow-sm">
+                              <h6 className="text-[9px] font-bold text-teal-600 uppercase tracking-widest mb-2">Assessment</h6>
+                              <ul className="space-y-1">
+                                {(visit.soapNote.Assessment || "Evaluation in progress").split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2).slice(0, 3).map((line, idx) => (
+                                  <li key={idx} className="text-[11px] text-slate-700 flex gap-1.5">
+                                    <span className="text-teal-400">•</span>
+                                    <span className="line-clamp-1">{line}</span>
+                                  </li>
+                                ))}
+                              </ul>
                             </div>
-                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Objective</h6>
-                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Objective}</p>
-                            </div>
-                            <div className="bg-slate-50 p-2 rounded border border-slate-100">
-                              <h6 className="text-[10px] font-bold text-slate-500 uppercase">Plan</h6>
-                              <p className="text-xs text-slate-700 line-clamp-2">{visit.soapNote.Plan}</p>
+                            <div className="bg-white p-2.5 rounded-lg border border-slate-100 shadow-sm">
+                              <h6 className="text-[9px] font-bold text-teal-600 uppercase tracking-widest mb-2">Plan</h6>
+                              <ul className="space-y-1">
+                                {(visit.soapNote.Plan || "Advised follow-up").split(/[.\n]/).map(s => s.trim()).filter(s => s.length > 2).slice(0, 3).map((line, idx) => (
+                                  <li key={idx} className="text-[11px] text-slate-700 flex gap-1.5">
+                                    <span className="text-teal-400">•</span>
+                                    <span className="line-clamp-1">{line}</span>
+                                  </li>
+                                ))}
+                              </ul>
                             </div>
                           </div>
                         )}
                         {visit.suggestedInvestigations?.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-1.5">
                             {visit.suggestedInvestigations.map((inv, idx) => (
-                              <span key={idx} className={`text-[10px] px-2 py-0.5 rounded border ${inv.priority === 'High' ? 'bg-red-50 text-red-700 border-red-100' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                              <span key={idx} className={`text-[10px] px-2 py-0.5 rounded border ${inv.priority === 'High' ? 'bg-red-50 text-red-700 border-red-100' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
                                 {inv.test}
                               </span>
                             ))}
@@ -954,7 +1260,7 @@ export default function PatientProfile() {
 
           {/* PRESCRIPTIONS TAB */}
           {activeTab === "prescriptions" && (
-          <Card className="shadow-sm border-slate-200/60 animate-in slide-in-from-right-4 duration-300">
+          <Card className="animate-in slide-in-from-right-4 duration-300">
             <CardHeader className="pb-4 border-b border-slate-100">
               <CardTitle className="text-lg">Prescriptions</CardTitle>
               <CardDescription>Generated prescriptions for the patient.</CardDescription>
@@ -982,20 +1288,32 @@ export default function PatientProfile() {
                           <Button variant="outline" size="sm" onClick={() => handlePrintPrescription(prescription.id)}>
                             <Printer className="h-4 w-4 mr-1" /> Print
                           </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                            onClick={() => {
+                              if (window.confirm("Are you sure you want to delete this prescription?")) {
+                                useStore.getState().deletePrescription(prescription.id, patient.id);
+                              }
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </Button>
                         </div>
                       </div>
                       <div className="space-y-2">
-                        <h5 className="text-sm font-semibold text-slate-800">Medications:</h5>
-                        <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1">
+                        <h5 className="text-sm font-semibold text-slate-900 mb-2">Medications:</h5>
+                        <div className="space-y-3">
                           {prescription.medications.map((med, idx) => (
-                            <li key={idx} className="flex justify-between items-center pr-4">
-                              <span className="font-medium text-slate-900">{med.name}</span>
-                              <span className="text-slate-500 text-xs">{med.dosage} • {med.frequency}</span>
-                            </li>
+                            <div key={idx} className="flex flex-col text-sm pl-3 border-l-2 border-slate-300">
+                              <span className="font-bold text-slate-900">{idx + 1}. {med.name}</span>
+                              <span className="text-slate-700 mt-1">{med.dosage} | Freq: {med.frequency} | Dur: {med.duration}</span>
+                            </div>
                           ))}
-                        </ul>
+                        </div>
                         <div className="mt-3 pt-3 border-t border-slate-100">
-                          <h5 className="text-sm font-semibold text-slate-800">Instructions:</h5>
+                          <h5 className="text-sm font-semibold text-slate-900">Instructions:</h5>
                           <p className="text-sm text-slate-700 mt-1">{prescription.instructions}</p>
                         </div>
                       </div>
@@ -1010,7 +1328,7 @@ export default function PatientProfile() {
           {/* LAB REPORTS TAB */}
           {activeTab === "lab_reports" && (
             <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
-              <Card className="shadow-sm border-indigo-200/60 bg-indigo-50/20">
+              <Card className="border-indigo-200/60 bg-indigo-50/20">
                 <CardContent className="pt-6">
                   <div className="flex flex-col items-center justify-center border-2 border-dashed border-indigo-200 rounded-xl p-8 bg-white transition-colors hover:bg-slate-50 relative">
                     <input 
@@ -1024,7 +1342,7 @@ export default function PatientProfile() {
                     {isAnalyzingFile ? (
                       <div className="flex flex-col items-center py-4">
                         <Loader2 className="h-10 w-10 text-indigo-500 animate-spin mb-4" />
-                        <p className="text-sm font-medium text-slate-700">Analyzing medical report...</p>
+                        <p className="text-sm font-medium text-slate-900">Analyzing medical report...</p>
                         <p className="text-xs text-slate-500 mt-1 text-center max-w-[250px]">
                           Gemini AI is extracting test results and generating clinical insights.
                         </p>
@@ -1046,7 +1364,7 @@ export default function PatientProfile() {
                     )}
                   </div>
                   {uploadError && (
-                    <div className="mt-4 p-3 bg-red-50 text-red-700 text-sm rounded-md flex items-start gap-2 border border-red-100">
+                    <div className="mt-4 p-3 bg-red-50 text-red-800 text-sm rounded-md flex items-start gap-2 border border-red-100">
                       <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                       <p>{uploadError}</p>
                     </div>
@@ -1057,13 +1375,13 @@ export default function PatientProfile() {
                {patientAnalyzedReports.length === 0 ? (
                 <div className="text-center py-12 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
                   <Activity className="mx-auto h-8 w-8 text-slate-300 mb-3" />
-                  <p className="font-medium text-slate-700">No analyzed reports yet</p>
+                  <p className="font-medium text-slate-900">No analyzed reports yet</p>
                   <p className="text-sm mt-1 max-w-sm mx-auto">Upload a patient's lab report above to automatically extract data and generate AI clinical insights.</p>
                 </div>
               ) : (
                 <div className="space-y-6">
                   {patientAnalyzedReports.map((report) => (
-                     <Card key={report.id} className="shadow-sm border-slate-200 overflow-hidden">
+                     <Card key={report.id} className="overflow-hidden">
                         <CardHeader className="bg-slate-50 pb-4 border-b border-slate-100">
                           <div className="flex justify-between items-start">
                             <div>
@@ -1074,6 +1392,24 @@ export default function PatientProfile() {
                               <CardDescription className="mt-1">
                                 Uploaded {new Date(report.uploadDate).toLocaleString()}
                               </CardDescription>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Button variant="outline" size="sm" onClick={() => handleExportLabReportPDF(report)}>
+                                <Printer className="h-4 w-4 mr-2" />
+                                Export PDF
+                              </Button>
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                                onClick={() => {
+                                  if (window.confirm("Are you sure you want to delete this lab report analysis?")) {
+                                    useStore.getState().deleteAnalyzedReport(report.id, patient.id);
+                                  }
+                                }}
+                              >
+                                <Trash2 size={16} />
+                              </Button>
                             </div>
                           </div>
                         </CardHeader>
@@ -1087,13 +1423,13 @@ export default function PatientProfile() {
 
                            {report.extractedData.abnormalValues && report.extractedData.abnormalValues.length > 0 && (
                              <div>
-                               <h4 className="text-sm font-semibold text-red-800 mb-2 uppercase tracking-wide flex items-center gap-1.5">
+                               <h4 className="text-sm font-semibold text-red-900 mb-2 uppercase tracking-wide flex items-center gap-1.5">
                                  <AlertTriangle className="h-4 w-4" />
                                  Abnormal Findings
                                </h4>
                                <ul className="space-y-2">
                                  {report.extractedData.abnormalValues.map((val, idx) => (
-                                   <li key={idx} className="bg-red-50 text-red-800 text-sm p-2.5 rounded-md border border-red-100 flex items-start gap-2">
+                                   <li key={idx} className="bg-red-50 text-red-900 text-sm p-2.5 rounded-md border border-red-100 flex items-start gap-2">
                                       <div className="h-1.5 w-1.5 rounded-full bg-red-500 mt-1.5 shrink-0" />
                                       <span>{val}</span>
                                    </li>
@@ -1129,23 +1465,58 @@ export default function PatientProfile() {
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-100 bg-white">
-                                    {report.extractedData.testNames.map((testName, idx) => {
-                                      const result = report.extractedData.results[testName] || "-";
-                                      const range = report.extractedData.referenceRanges[testName] || "-";
-                                      const isOftenAbnormal = report.extractedData.abnormalValues.some(abn => abn.toLowerCase().includes(testName.toLowerCase()));
+                                    {(() => {
+                                      const extractedTests = report.extractedData.extractedTests || [];
+                                      const testNames = report.extractedData.testNames || [];
                                       
-                                      return (
-                                      <tr key={idx} className={isOftenAbnormal ? "bg-red-50/30" : ""}>
-                                        <td className="px-4 py-3 font-medium text-slate-900">
-                                          <div className="flex items-center gap-2">
-                                            {isOftenAbnormal && <AlertTriangle className="h-3 w-3 text-red-500" />}
-                                            {testName}
-                                          </div>
-                                        </td>
-                                        <td className={`px-4 py-3 ${isOftenAbnormal ? "text-red-700 font-medium" : "text-slate-700"}`}>{result}</td>
-                                        <td className="px-4 py-3 text-slate-500">{range}</td>
-                                      </tr>
-                                    )})}
+                                      if (extractedTests.length > 0) {
+                                        return extractedTests.map((test: any, idx: number) => (
+                                          <tr key={idx} className={test.isAbnormal ? "bg-red-50/30" : "hover:bg-slate-50/50 transition-colors"}>
+                                            <td className="px-4 py-3 font-medium text-slate-900 border-b border-slate-50">
+                                              <div className="flex items-center gap-2">
+                                                {test.isAbnormal && <AlertTriangle className="h-3 w-3 text-red-500 flex-shrink-0" />}
+                                                <span className="truncate max-w-[200px] md:max-w-none" title={test.testName}>{test.testName}</span>
+                                              </div>
+                                            </td>
+                                            <td className={`px-4 py-3 border-b border-slate-50 ${test.isAbnormal ? "text-red-700 font-bold" : "text-slate-900"}`}>{test.result || "-"}</td>
+                                            <td className="px-4 py-3 border-b border-slate-50 text-slate-600 italic text-sm">{test.referenceRange || "-"}</td>
+                                          </tr>
+                                        ));
+                                      }
+                                      
+                                      return testNames.map((testName: string, idx: number) => {
+                                        const resultsObj = report.extractedData.results || {};
+                                        const rangesObj = report.extractedData.referenceRanges || {};
+                                        let result = resultsObj[testName];
+                                        let range = rangesObj[testName];
+                                        
+                                        if (!result) {
+                                          const key = Object.keys(resultsObj).find(k => k.toLowerCase().trim() === testName.toLowerCase().trim());
+                                          if (key) result = resultsObj[key];
+                                        }
+                                        if (!range) {
+                                          const key = Object.keys(rangesObj).find(k => k.toLowerCase().trim() === testName.toLowerCase().trim());
+                                          if (key) range = rangesObj[key];
+                                        }
+
+                                        const isOftenAbnormal = report.extractedData.abnormalValues?.some((abn: string) => 
+                                          abn.toLowerCase().includes(testName.toLowerCase())
+                                        );
+                                        
+                                        return (
+                                          <tr key={idx} className={isOftenAbnormal ? "bg-red-50/30" : "hover:bg-slate-50/50 transition-colors"}>
+                                            <td className="px-4 py-3 font-medium text-slate-900 border-b border-slate-50">
+                                              <div className="flex items-center gap-2">
+                                                {isOftenAbnormal && <AlertTriangle className="h-3 w-3 text-red-500 flex-shrink-0" />}
+                                                <span className="truncate max-w-[200px] md:max-w-none" title={testName}>{testName}</span>
+                                              </div>
+                                            </td>
+                                            <td className={`px-4 py-3 border-b border-slate-50 ${isOftenAbnormal ? "text-red-700 font-bold" : "text-slate-900"}`}>{result || "-"}</td>
+                                            <td className="px-4 py-3 border-b border-slate-50 text-slate-600 italic text-sm">{range || "-"}</td>
+                                          </tr>
+                                        );
+                                      });
+                                    })()}
                                   </tbody>
                                 </table>
                              </div>
@@ -1163,7 +1534,7 @@ export default function PatientProfile() {
             <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
               
               {/* Add Vital Form */}
-              <Card className="shadow-sm border-rose-200/60 bg-white">
+              <Card>
                 <CardHeader className="bg-rose-50/50 pb-4 border-b border-rose-100">
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-lg flex items-center gap-2 text-rose-900">
@@ -1213,8 +1584,8 @@ export default function PatientProfile() {
 
               {/* Vitals Trend Chart (Last 5 visits) */}
               {localVitals.length > 0 && (
-                <Card className="shadow-sm border-slate-200/60 p-4">
-                  <h3 className="text-md font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <Card className="p-4">
+                  <h3 className="text-md font-bold text-slate-900 mb-4 flex items-center gap-2">
                      <Activity size={18} className="text-purple-600" /> Trend Analysis (Last 5 Visits)
                   </h3>
                   <div className="h-64 w-full">
@@ -1235,9 +1606,9 @@ export default function PatientProfile() {
               )}
 
               {/* Timeline Table */}
-              <Card className="shadow-sm border-slate-200/60 overflow-hidden">
+              <Card className="overflow-hidden">
                 <CardHeader className="bg-slate-50/50 pb-4 border-b border-slate-100">
-                  <CardTitle className="text-lg text-slate-800">Vitals History</CardTitle>
+                  <CardTitle className="text-lg text-slate-900">Vitals History</CardTitle>
                 </CardHeader>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
@@ -1262,13 +1633,13 @@ export default function PatientProfile() {
                       ) : (
                         localVitals.map((v) => (
                           <tr key={v.id} className="hover:bg-slate-50/50">
-                            <td className="px-4 py-3 text-slate-700">{new Date(v.date).toLocaleString(undefined, {dateStyle: 'short', timeStyle: 'short'})}</td>
-                            <td className={`px-4 py-3 font-medium ${checkAbnormal('bp', 0, v.bp) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.bp}</td>
-                            <td className={`px-4 py-3 font-medium ${checkAbnormal('hr', v.hr) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.hr}</td>
-                            <td className={`px-4 py-3 font-medium ${checkAbnormal('temp', v.temp) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.temp} °C</td>
-                            <td className={`px-4 py-3 font-medium ${checkAbnormal('spo2', v.spo2) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.spo2} %</td>
-                            <td className={`px-4 py-3 font-medium ${checkAbnormal('bloodSugar', v.bloodSugar) ? 'text-red-700 bg-red-50' : 'text-slate-800'}`}>{v.bloodSugar}</td>
-                            <td className="px-4 py-3 text-slate-700">{v.weight} kg</td>
+                            <td className="px-4 py-3 text-slate-900">{new Date(v.date).toLocaleString(undefined, {dateStyle: 'short', timeStyle: 'short'})}</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('bp', 0, v.bp) ? 'text-red-700 bg-red-50' : 'text-slate-900'}`}>{v.bp}</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('hr', v.hr) ? 'text-red-700 bg-red-50' : 'text-slate-900'}`}>{v.hr}</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('temp', v.temp) ? 'text-red-700 bg-red-50' : 'text-slate-900'}`}>{v.temp} °C</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('spo2', v.spo2) ? 'text-red-700 bg-red-50' : 'text-slate-900'}`}>{v.spo2} %</td>
+                            <td className={`px-4 py-3 font-medium ${checkAbnormal('bloodSugar', v.bloodSugar) ? 'text-red-700 bg-red-50' : 'text-slate-900'}`}>{v.bloodSugar}</td>
+                            <td className="px-4 py-3 text-slate-900">{v.weight} kg</td>
                           </tr>
                         ))
                       )}
@@ -1288,11 +1659,13 @@ export default function PatientProfile() {
         <div id="print-prescription" className="hidden bg-white text-black p-8 max-w-3xl mx-auto">
           <div className="border-b-2 border-slate-800 pb-6 mb-6 flex justify-between items-start">
             <div>
-              <h1 className="text-3xl font-bold text-slate-900 tracking-tight">MediSense Pro</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+                MediSense Pro
+              </h1>
               <p className="text-slate-600 mt-1">Clinical Decision Support System</p>
             </div>
             <div className="text-right">
-              <h2 className="text-xl font-semibold text-slate-800">Dr. {doctor?.name}</h2>
+              <h2 className="text-xl font-semibold text-slate-900">Dr. {doctor?.name}</h2>
               <p className="text-slate-600">{doctor?.specialty || "General Practice"}</p>
               <p className="text-slate-600 text-sm mt-1">{doctor?.email}</p>
             </div>
@@ -1349,9 +1722,8 @@ export default function PatientProfile() {
           </div>
 
           <div className="mt-16 pt-8 border-t border-slate-200 flex justify-between items-end">
-            <div className="text-sm text-slate-500">
-              <p>Generated by MediSense Pro AI Assistant</p>
-              <p>Please verify dosages before dispensing.</p>
+            <div className="text-sm text-slate-500 max-w-xs">
+              <p>AI-generated clinical summaries are intended for decision support and require physician verification.</p>
             </div>
             <div className="text-center">
               <div className="w-48 border-b border-slate-800 mb-2"></div>
