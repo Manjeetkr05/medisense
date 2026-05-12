@@ -12,12 +12,9 @@ import Dashboard from "./pages/Dashboard";
 import Patients from "./pages/Patients";
 import PatientProfile from "./pages/PatientProfile";
 import SymptomChecker from "./pages/SymptomChecker";
-import Chatbot from "./pages/Chatbot";
 import History from "./pages/History";
-import Analytics from "./pages/Analytics";
 import AdminPanel from "./pages/AdminPanel";
 import Profile from "./pages/Profile";
-import PatientPortal from "./pages/PatientPortal";
 import SpecialistFinder from "./pages/SpecialistFinder";
 import About from "./pages/About";
 import { useStore } from "./store/useStore";
@@ -84,10 +81,7 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
           });
         }
       } else {
-        const currentDoctor = useStore.getState().doctor;
-        if (currentDoctor?.role !== "patient") {
-          logout();
-        }
+        logout();
       }
       setAuthReady(true);
     });
@@ -104,67 +98,7 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
     let unsubscribeSymptomChecks = () => {};
     let unsubscribeVisits = () => {};
 
-    if (doctor.role === "patient") {
-      // For patient, we only need to load their own reports, prescriptions, checks
-      const singlePatientQuery = query(collection(db, "patients"), where("id", "==", doctor.id));
-      unsubscribePatients = onSnapshot(singlePatientQuery, (snapshot) => {
-        const patientsData: Patient[] = [];
-        snapshot.forEach((doc) => patientsData.push(doc.data() as Patient));
-        setPatients(patientsData);
-      });
-
-      const reportsQuery = query(collection(db, "reports"), where("patientId", "==", doctor.id));
-      unsubscribeReports = onSnapshot(reportsQuery, (snapshot) => {
-        const reportsData: Report[] = [];
-        const analyzedData: AnalyzedReport[] = [];
-        snapshot.forEach((doc) => {
-          const data = doc.data();
-          if (data.diagnosis === "AI_ANALYSIS") {
-            try {
-              const parsed = JSON.parse(data.content);
-              analyzedData.push({
-                id: data.id,
-                patientId: data.patientId,
-                doctorId: data.doctorId,
-                fileName: parsed.fileName || "Analyzed Report",
-                uploadDate: data.date,
-                extractedData: parsed.extractedData,
-                summary: parsed.summary,
-                insights: parsed.insights,
-                recommendations: parsed.recommendations
-              });
-            } catch (e) {}
-          } else {
-            reportsData.push(data as Report);
-          }
-        });
-        setReports(reportsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-        setAnalyzedReports(analyzedData.sort((a, b) => new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime()));
-      });
-
-      const prescriptionsQuery = query(collection(db, "prescriptions"), where("patientId", "==", doctor.id));
-      unsubscribePrescriptions = onSnapshot(prescriptionsQuery, (snapshot) => {
-        const prescriptionsData: Prescription[] = [];
-        snapshot.forEach((doc) => prescriptionsData.push(doc.data() as Prescription));
-        setPrescriptions(prescriptionsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-      });
-
-      const checksQuery = query(collection(db, "symptomChecks"), where("patientId", "==", doctor.id));
-      unsubscribeSymptomChecks = onSnapshot(checksQuery, (snapshot) => {
-        const checksData: SymptomCheck[] = [];
-        snapshot.forEach((doc) => checksData.push(doc.data() as SymptomCheck));
-        setSymptomHistory(checksData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-      });
-
-      const visitsQuery = query(collection(db, "visits"), where("patientId", "==", doctor.id));
-      unsubscribeVisits = onSnapshot(visitsQuery, (snapshot) => {
-        const visitsData: any[] = [];
-        snapshot.forEach((doc) => visitsData.push(doc.data()));
-        setVisits(visitsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-      });
-      
-    } else {
-      const patientsQuery = query(collection(db, "patients"), where("doctorId", "==", doctor.id));
+    const patientsQuery = query(collection(db, "patients"), where("doctorId", "==", doctor.id));
       unsubscribePatients = onSnapshot(patientsQuery, (snapshot) => {
         const patientsData: Patient[] = [];
         snapshot.forEach((doc) => patientsData.push(doc.data() as Patient));
@@ -224,7 +158,6 @@ function FirebaseProvider({ children }: { children: React.ReactNode }) {
         snapshot.forEach((doc) => visitsData.push(doc.data()));
         setVisits(visitsData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       }, (error) => handleFirestoreError(error, OperationType.LIST, "visits"));
-    }
 
     return () => {
       unsubscribePatients();
@@ -250,15 +183,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
-  // Prevent doctors from going to patient-portal, and patients from going to dashboard
-  const patientAllowedRoutes = ["/patient-portal", "/profile", "/specialists", "/about", "/settings"];
-  if (doctor.role === "patient" && !patientAllowedRoutes.includes(window.location.pathname)) {
-    return <Navigate to="/patient-portal" replace />;
-  }
-  if (doctor.role !== "patient" && window.location.pathname === "/patient-portal") {
-    return <Navigate to="/dashboard" replace />;
-  }
-
   return <>{children}</>;
 }
 
@@ -281,12 +205,9 @@ export default function App() {
             <Route path="/patients" element={<Patients />} />
             <Route path="/patients/:id" element={<PatientProfile />} />
             <Route path="/symptom-checker" element={<SymptomChecker />} />
-            <Route path="/chatbot" element={<Chatbot />} />
             <Route path="/history" element={<History />} />
-            <Route path="/analytics" element={<Analytics />} />
             <Route path="/admin" element={<AdminPanel />} />
             <Route path="/profile" element={<Profile />} />
-            <Route path="/patient-portal" element={<PatientPortal />} />
             <Route path="/specialists" element={<SpecialistFinder />} />
             <Route path="/about" element={<About />} />
           </Route>

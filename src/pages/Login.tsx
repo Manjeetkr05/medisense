@@ -21,13 +21,7 @@ export default function Login() {
   const logout = useStore((state) => state.logout);
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  const [isPatientLogin, setIsPatientLogin] = useState(false);
-  const [isSignUp, setIsSignUp] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [mrn, setMrn] = useState("");
-  const [contact, setContact] = useState("");
   const [error, setError] = useState("");
 
   const handleGoogleLogin = async () => {
@@ -72,43 +66,7 @@ export default function Login() {
     }
   };
 
-  const handlePatientAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!mrn || !contact) {
-      setError("Please fill in both MRN and Contact Number.");
-      return;
-    }
-    
-    try {
-      setLoading(true);
-      setError("");
-      
-      const q = query(collection(db, "patients"), where("mrn", "==", mrn.trim()), where("contact", "==", contact.trim()));
-      const snap = await getDocs(q);
-      
-      if (!snap.empty) {
-        const patientData = snap.docs[0].data() as Patient;
-        // Clear any stale data from previous doctor session
-        logout();
-        // Then login as patient
-        login({
-          id: patientData.id,
-          name: patientData.name,
-          email: patientData.contact || "",
-          specialty: "Patient",
-          role: "patient",
-        });
-        navigate("/patient-portal");
-      } else {
-        setError("Invalid MRN or Contact Number.");
-      }
-    } catch (error: any) {
-      console.error("Patient login failed", error);
-      setError("Login failed. Check connection or credentials.");
-    } finally {
-      setLoading(false);
-    }
-  };
+
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans p-4">
@@ -124,27 +82,11 @@ export default function Login() {
 
         <Card className="shadow-xl border-slate-200/60 bg-white/90 backdrop-blur-sm">
           <CardHeader className="space-y-2 text-center pb-6">
-            <div className="flex justify-center mb-4 space-x-2">
-              <Button 
-                variant={isPatientLogin ? "outline" : "default"} 
-                className={!isPatientLogin ? "bg-teal-700 hover:bg-teal-800 text-white" : "text-teal-700 border-teal-200"}
-                onClick={() => { setIsPatientLogin(false); setError(""); }}
-              >
-                Doctor Login
-              </Button>
-              <Button 
-                variant={!isPatientLogin ? "outline" : "default"} 
-                className={isPatientLogin ? "bg-teal-700 hover:bg-teal-800 text-white" : "text-teal-700 border-teal-200"}
-                onClick={() => { setIsPatientLogin(true); setError(""); }}
-              >
-                Patient Login
-              </Button>
-            </div>
             <CardTitle className="text-2xl font-bold tracking-tight text-slate-900">
-              {isPatientLogin ? "Patient Portal" : "Doctor Portal"}
+              Doctor Portal
             </CardTitle>
             <CardDescription className="text-slate-500">
-              {isPatientLogin ? "Access your clinical records and prescriptions" : "Secure access for healthcare professionals"}
+              Secure access for healthcare professionals
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 flex flex-col items-center">
@@ -154,39 +96,6 @@ export default function Login() {
               </div>
             )}
             
-            {isPatientLogin ? (
-              <form onSubmit={handlePatientAuth} className="w-full space-y-4">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-700">Medical Record Number (MRN)</label>
-                  <Input
-                    type="text"
-                    placeholder="e.g. MRN-12345"
-                    value={mrn}
-                    onChange={(e) => setMrn(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-700">Contact Number</label>
-                  <Input
-                    type="text"
-                    placeholder="e.g. +91 9876543210"
-                    value={contact}
-                    onChange={(e) => setContact(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-12 text-base shadow-md hover:shadow-lg transition-all bg-teal-700 hover:bg-teal-800 text-white flex items-center justify-center gap-2 mt-4"
-                >
-                  {loading && <Loader2 className="animate-spin h-4 w-4" />}
-                  Access Patient Portal
-                </Button>
-              </form>
-            ) : (
-              <>
                 <form onSubmit={handleEmailAuth} className="w-full space-y-4">
                   {isSignUp && (
                     <div className="space-y-2">
@@ -256,8 +165,6 @@ export default function Login() {
                     {isSignUp ? "Sign In" : "Sign Up"}
                   </button>
                 </div>
-              </>
-            )}
           </CardContent>
         </Card>
 
