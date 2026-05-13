@@ -2,7 +2,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import * as mammoth from "mammoth";
 
 // @ts-ignore: Vite environment variables
-const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY || (typeof process !== 'undefined' ? process.env.GEMINI_API_KEY : undefined);
 
 if (!apiKey) {
   console.warn("GEMINI_API_KEY is not set. AI features will be unavailable.");
@@ -190,12 +190,12 @@ CRITICAL BEHAVIOR RULES:
       return parsed;
     }
     return null;
-  } catch (error: any) {
+    } catch (error: any) {
     console.error("PredictDiseases Error:", error?.message || error);
     if (error?.message?.includes("API key not valid")) {
-      throw new Error(`Google rejected the API key as invalid (Key starts with: ${apiKey ? apiKey.substring(0, 4) + '...' : 'None'}). Please generate a new key at Google AI Studio.`);
+      throw new Error(`Google rejected the API key as invalid. Please check your .env or Vercel secrets.`);
     } else if (!apiKey) {
-      throw new Error("Missing Gemini API Key. Please add VITE_GEMINI_API_KEY to your .env file and restart the dev server.");
+      throw new Error("Missing Gemini API Key. Please add VITE_GEMINI_API_KEY or GEMINI_API_KEY to your environment and restart the server.");
     }
     throw new Error(formatQuotaError(error));
   }
