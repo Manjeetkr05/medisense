@@ -9,11 +9,11 @@ import {
 } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { Users, UserPlus, Search, ChevronRight, User } from "lucide-react";
+import { Users, UserPlus, Search, ChevronRight, User, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 export default function Patients() {
-  const { patients, addPatient, setActivePatient, activePatientId } =
+  const { patients, addPatient, deletePatient, setActivePatient, activePatientId } =
     useStore();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
@@ -31,13 +31,31 @@ export default function Patients() {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaveError("");
+    
     if (!newPatient.name || !newPatient.age || !newPatient.contact) {
       setSaveError("Please fill in Name, Age, and Contact Number.");
       return;
     }
 
+    // Check for duplicates before saving
+    const isDuplicateMrn = newPatient.mrn && patients.some(p => p.mrn === newPatient.mrn);
+    const isDuplicateNameContact = patients.some(p => 
+      p.name.toLowerCase() === newPatient.name.toLowerCase() && 
+      p.contact === newPatient.contact
+    );
+
+    if (isDuplicateMrn) {
+      setSaveError(`A patient with MRN "${newPatient.mrn}" already exists.`);
+      return;
+    }
+
+    if (isDuplicateNameContact) {
+      setSaveError("A patient with this name and contact number is already registered.");
+      return;
+    }
+
     const patient = {
-      id: Date.now().toString(),
+      id: newPatient.mrn ? `patient-${newPatient.mrn}` : `patient-${Date.now()}`,
       name: newPatient.name,
       age: parseInt(newPatient.age),
       gender: newPatient.gender,
@@ -53,7 +71,7 @@ export default function Patients() {
       setNewPatient({ name: "", age: "", gender: "Male", mrn: "", contact: "" });
     } catch (error: any) {
       console.error("Save patient error:", error);
-      setSaveError("Failed to save patient. Check console for details: " + (error?.message || String(error)));
+      setSaveError("Failed to save patient. Check console for details.");
     } finally {
       setSaving(false);
     }
@@ -62,6 +80,16 @@ export default function Patients() {
   const handleSelectPatient = (id: string) => {
     setActivePatient(id);
     navigate(`/patients/${id}`);
+  };
+
+  const handleDeletePatient = async (id: string, name: string) => {
+    if (window.confirm(`Are you sure you want to delete patient "${name}"? This will remove all their records.`)) {
+      try {
+        await deletePatient(id);
+      } catch (err) {
+        alert("Failed to delete patient.");
+      }
+    }
   };
 
   const filtered = patients.filter(
@@ -238,13 +266,24 @@ export default function Patients() {
                         {patient.contact || "N/A"}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleSelectPatient(patient.id)}
-                        >
-                          <User size={16} className="mr-1" /> Profile
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleSelectPatient(patient.id)}
+                            className="text-teal-700 border-teal-200 hover:bg-teal-50"
+                          >
+                            <User size={16} className="mr-1" /> Profile
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDeletePatient(patient.id, patient.name)}
+                            className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 size={16} />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))

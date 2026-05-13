@@ -40,6 +40,7 @@ interface AppState {
   setVisits: (visits: Visit[]) => void;
   addPatient: (patient: Patient) => Promise<void>;
   updatePatient: (id: string, updates: Partial<Patient>) => Promise<void>;
+  deletePatient: (id: string) => Promise<void>;
   setActivePatient: (id: string | null) => void;
   addSymptomCheck: (check: SymptomCheck) => Promise<void>;
   addChatMessage: (message: ChatMessage) => void;
@@ -103,7 +104,11 @@ export const useStore = create<AppState>()(
         
         try {
           await setDoc(doc(db, "patients", newPatient.id), newPatient);
-          set((state) => ({ patients: [...state.patients, newPatient] }));
+          // Only update local state if it's not already there (onSnapshot will also handle this)
+          set((state) => {
+            if (state.patients.find(p => p.id === newPatient.id)) return state;
+            return { patients: [...state.patients, newPatient] };
+          });
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "patients");
         }
@@ -119,6 +124,15 @@ export const useStore = create<AppState>()(
           await updateDoc(doc(db, "patients", id), updates);
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, "patients");
+        }
+      },
+      deletePatient: async (id) => {
+        try {
+          const { deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "patients", id));
+          // Local state will be updated by onSnapshot in App.tsx
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, "patients");
         }
       },
       setActivePatient: (id) => set({ activePatientId: id }),
