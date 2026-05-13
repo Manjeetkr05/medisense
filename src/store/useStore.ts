@@ -141,7 +141,10 @@ export const useStore = create<AppState>()(
         if (!doctorId) return;
         
         const newCheck = { ...check, doctorId };
-        set((state) => ({ symptomHistory: [newCheck, ...state.symptomHistory] }));
+        set((state) => {
+          if (state.symptomHistory.find(s => s.id === newCheck.id)) return state;
+          return { symptomHistory: [newCheck, ...state.symptomHistory] };
+        });
         
         try {
           await setDoc(doc(db, "symptomChecks", newCheck.id), newCheck);
@@ -167,7 +170,10 @@ export const useStore = create<AppState>()(
           await setDoc(doc(db, "patients", newReport.patientId, "reports", newReport.id), newReport);
           
           // Update local state after successful save
-          set((state) => ({ reports: [newReport, ...state.reports] }));
+          set((state) => {
+            if (state.reports.find(r => r.id === newReport.id)) return state;
+            return { reports: [newReport, ...state.reports] };
+          });
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "reports");
         }
@@ -185,7 +191,10 @@ export const useStore = create<AppState>()(
           await setDoc(doc(db, "patients", newPrescription.patientId, "prescriptions", newPrescription.id), newPrescription);
           
           // Update local state after successful save
-          set((state) => ({ prescriptions: [newPrescription, ...state.prescriptions] }));
+          set((state) => {
+            if (state.prescriptions.find(p => p.id === newPrescription.id)) return state;
+            return { prescriptions: [newPrescription, ...state.prescriptions] };
+          });
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "prescriptions");
         }
@@ -250,7 +259,10 @@ export const useStore = create<AppState>()(
           await setDoc(doc(db, "patients", report.patientId, "analyzedReports", report.id), newReport);
           
           // Update local state after successful save
-          set((state) => ({ analyzedReports: [newReport, ...state.analyzedReports] }));
+          set((state) => {
+            if (state.analyzedReports.find(r => r.id === newReport.id)) return state;
+            return { analyzedReports: [newReport, ...state.analyzedReports] };
+          });
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, "reports");
         }
@@ -260,7 +272,10 @@ export const useStore = create<AppState>()(
         if (!doctorId) return;
         
         const newVital = { ...vital, doctorId };
-        set((state) => ({ vitals: [newVital, ...state.vitals] }));
+        set((state) => {
+          if (state.vitals.find(v => v.id === newVital.id)) return state;
+          return { vitals: [newVital, ...state.vitals] };
+        });
         
         try {
           await setDoc(doc(db, "patients", newVital.patientId, "vitals", newVital.id), newVital);
@@ -273,7 +288,10 @@ export const useStore = create<AppState>()(
         if (!doctorId) return;
 
         const newVisit = { ...visit, doctorId };
-        set((state) => ({ visits: [newVisit, ...state.visits] }));
+        set((state) => {
+          if (state.visits.find(v => v.id === newVisit.id)) return state;
+          return { visits: [newVisit, ...state.visits] };
+        });
 
         try {
           // Save to top-level visits collection
